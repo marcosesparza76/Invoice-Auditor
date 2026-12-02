@@ -283,9 +283,9 @@ Contributions, new utility `.yaml` adapters, and anonymized test fixtures are we
 6. **Keep It Simple and Practical:** Abstain explicitly (`AUDITORIA_INCOMPLETA`) instead of guessing proration conventions or tax rules.
 7. **Optimize and Automate:** Never automate an unvalidated heuristic as a confirmed legal claim.
 
-## ?? Analytical & Legal Disclaimer
+## ⚖️ Analytical & Legal Disclaimer
 
-- **Technical Audit Tool, Not Legal Counsel:** **Invoice Auditor** provides deterministic arithmetic and regulatory rule checks based on publicly available tariff resolutions and user-supplied documents. Its outputs (`COBRO_INDEBIDO`, `GASTO_EVITABLE`, `INDICIO_PENDIENTE`) constitute technical audit findings?not formal legal advice or binding administrative rulings.
+- **Technical Audit Tool, Not Legal Counsel:** **Invoice Auditor** provides deterministic arithmetic and regulatory rule checks based on publicly available tariff resolutions and user-supplied documents. Its outputs (`COBRO_INDEBIDO`, `GASTO_EVITABLE`, `INDICIO_PENDIENTE`) constitute technical audit findings—not formal legal advice or binding administrative rulings.
 - **No Unverified Automated Claims:** Where tariff schedules, multi-tranche proration rules, fiscal criteria, or underlying contracts are missing, the engine explicitly abstains (`AUDITORIA_INCOMPLETA`).
 - **Verification Before Filing:** Before submitting any administrative claim before a utility provider or regulatory body (such as **ENRE**, **OCEBA**, **ANEEL**, or **CNMC**), all flagged figures and supporting documentation must be independently reviewed and validated by a qualified professional or the account holder.
 
