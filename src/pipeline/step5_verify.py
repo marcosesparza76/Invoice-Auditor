@@ -1,12 +1,14 @@
 ﻿import json
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import List, Dict, Any, Tuple
 
-from src.core.schema import FacturaCanonica
+from src.core.schema import FacturaCanonica, EvidenciaTarifaria
 from src.core.database import get_connection, init_db
+from src.core.tariff_selector import validar_era_regulatoria, seleccionar_tarifa_aplicable
 
 TOLERANCIA_DIFERENCIA = Decimal("5.00")
+VERSION_REGLA_TARIFARIA = "2.0-evidencia-estricta"
 
 
 def _analizar_patrones_longitudinales(factura: FacturaCanonica) -> List[Dict[str, Any]]:
@@ -17,12 +19,11 @@ def _analizar_patrones_longitudinales(factura: FacturaCanonica) -> List[Dict[str
         previos = conn.execute("""
             SELECT numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
             FROM expedientes_auditoria
-            WHERE suministro_anon = ? AND numero_factura != ?
+            WHERE suministro_anon = ? AND numero_factura != ? AND vigente = 1
             ORDER BY periodo_desde DESC
             LIMIT 24
         """, (factura.suministro.valor, factura.numero_factura)).fetchall()
 
-    # H-001: Cargo ajeno al suministro -> INDICIO_PENDIENTE
     cargos_no_reg = [c for c in factura.componentes if c.concepto == "cargo_no_regulado" and c.importe > Decimal("0.00")]
     if cargos_no_reg:
         total_no_reg = sum((c.importe for c in cargos_no_reg), Decimal("0.00"))
@@ -42,9 +43,11 @@ def _analizar_patrones_longitudinales(factura: FacturaCanonica) -> List[Dict[str
             "porcentaje_desvio": 0.0,
             "detalle_calculo": f"Indicio de cargo ajeno al suministro por {factura.moneda} {total_no_reg:.2f} (previas: {repeticiones}).",
             "evidencia_aplicada": "Pendiente contrato o comprobante de consentimiento expreso.",
+            "evidencias": [],
+            "moneda": factura.moneda,
+            "version_regla": VERSION_REGLA_TARIFARIA,
         })
 
-    # H-003: Solapamiento de períodos -> INDICIO_PENDIENTE (sin proporcional del total como perjuicio)
     for row in previos:
         p_desde_prev = date.fromisoformat(row["periodo_desde"])
         p_hasta_prev = date.fromisoformat(row["periodo_hasta"])
@@ -61,15 +64,14 @@ def _analizar_patrones_longitudinales(factura: FacturaCanonica) -> List[Dict[str
                 "importe_esperado": f"{factura.totales.total:.2f}",
                 "diferencia": "0.00",
                 "porcentaje_desvio": 0.0,
-                "detalle_calculo": (
-                    f"Solapamiento de {dias_solapados} día(s) ({inicio_solape} al {fin_solape}) "
-                    f"con factura N° {row['numero_factura']}. Requiere conciliación cargo a cargo."
-                ),
-                "evidencia_aplicada": f"Serie histórica SUM_ · Comprobante relacionado N° {row['numero_factura']}.",
+                "detalle_calculo": f"Solapamiento de {dias_solapados} día(s) ({inicio_solape} al {fin_solape}) con factura N° {row['numero_factura']}.",
+                "evidencia_aplicada": f"Serie histórica SUM_ · Comprobante N° {row['numero_factura']}.",
+                "evidencias": [],
+                "moneda": factura.moneda,
+                "version_regla": VERSION_REGLA_TARIFARIA,
             })
             break
 
-    # H-005: Lecturas estimadas reiteradas -> INDICIO_PENDIENTE
     if factura.lectura.tipo == "estimada":
         estimadas_previas = 0
         for row in previos:
@@ -87,11 +89,13 @@ def _analizar_patrones_longitudinales(factura: FacturaCanonica) -> List[Dict[str
                 "importe_esperado": f"{factura.totales.total:.2f}",
                 "diferencia": "0.00",
                 "porcentaje_desvio": 0.0,
-                "detalle_calculo": f"Lectura estimada reiterada ({estimadas_previas + 1} ciclos seguidos). Requiere lectura real y reconciliación.",
+                "detalle_calculo": f"Lectura estimada reiterada ({estimadas_previas + 1} ciclos seguidos). Requiere lectura real.",
                 "evidencia_aplicada": "Historial de lecturas estimadas consecutivas.",
+                "evidencias": [],
+                "moneda": factura.moneda,
+                "version_regla": VERSION_REGLA_TARIFARIA,
             })
 
-    # H-009: Regla económica desactivada hasta implementar conciliación completa de notas de crédito
     return hallazgos_hist
 
 
@@ -111,6 +115,9 @@ def _auditar_componentes_puntuales(factura: FacturaCanonica) -> List[Dict[str, A
             "porcentaje_desvio": 100.0,
             "detalle_calculo": f"Gasto potencialmente reducible por energía reactiva ({factura.moneda} {reactiva:.2f}), sujeto a evaluación técnica.",
             "evidencia_aplicada": "Cargo energia_reactiva liquidado en comprobante.",
+            "evidencias": [],
+            "moneda": factura.moneda,
+            "version_regla": VERSION_REGLA_TARIFARIA,
         })
 
     iva_cobrado = sum((c.importe for c in factura.componentes if c.concepto == "impuesto_iva" and c.importe > 0), Decimal("0.00"))
@@ -127,7 +134,10 @@ def _auditar_componentes_puntuales(factura: FacturaCanonica) -> List[Dict[str, A
                 "diferencia": "0.00",
                 "porcentaje_desvio": 0.0,
                 "detalle_calculo": f"Relación IVA / subtotal energía ({ratio_iva * 100:.2f}%) requiere verificación de base imponible y condición fiscal.",
-                "evidencia_aplicada": "Pendiente regla fiscal jurisdiccional y condición frente al IVA.",
+                "evidencia_aplicada": "Pendiente regla fiscal jurisdiccional.",
+                "evidencias": [],
+                "moneda": factura.moneda,
+                "version_regla": VERSION_REGLA_TARIFARIA,
             })
 
     if factura.lectura.anterior is not None and factura.lectura.actual is not None and factura.consumo_facturado_kwh is not None:
@@ -145,17 +155,32 @@ def _auditar_componentes_puntuales(factura: FacturaCanonica) -> List[Dict[str, A
                     "porcentaje_desvio": 0.0,
                     "detalle_calculo": f"Consumo facturado ({factura.consumo_facturado_kwh} kWh) difiere de resta de lecturas ({diff_lecturas} kWh).",
                     "evidencia_aplicada": "Lectura anterior, lectura actual y consumo liquidado.",
+                    "evidencias": [],
+                    "moneda": factura.moneda,
+                    "version_regla": VERSION_REGLA_TARIFARIA,
                 })
 
     return hallazgos_puntuales
 
 
 def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], str, str]:
+    # 1. Cierre y confianza
     if not factura.extraccion.cierre_aritmetico or factura.extraccion.confianza < 0.85 or factura.extraccion.estado == "EN_REVISION":
         return [], "EN_REVISION", "Confianza insuficiente o cierre aritmético fallido; evaluación económica bloqueada."
 
+    # 2. Aislamiento MATER
     if factura.emisor.tipo in ("generadora_mater", "comercializador_mater"):
         return [], "AUDITORIA_INCOMPLETA", "Contrato MATER requiere validación contra condiciones contractuales particulares."
+
+    # 3. Validación de período y era regulatoria
+    era_ok, motivo_era = validar_era_regulatoria(
+        pais=factura.pais,
+        era_id=factura.era_regulatoria,
+        periodo_desde=factura.periodo.desde,
+        periodo_hasta=factura.periodo.hasta,
+    )
+    if not era_ok:
+        return [], "AUDITORIA_INCOMPLETA", motivo_era or "ERA_INCOMPATIBLE_CON_PERIODO"
 
     hallazgos: List[Dict[str, Any]] = []
     hallazgos.extend(_analizar_patrones_longitudinales(factura))
@@ -164,91 +189,91 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
     if not factura.consumo_facturado_kwh or factura.consumo_facturado_kwh <= 0:
         return hallazgos, "AUDITORIA_INCOMPLETA", "Sin consumo kWh verificado para contraste tarifario."
 
-    with get_connection() as conn:
-        if factura.nivel_subsidio:
-            tarifas = conn.execute("""
-                SELECT * FROM tabla_tarifaria
-                WHERE pais = ? AND era_regulatoria = ? AND emisor = ? AND clase_tarifaria = ?
-                  AND (nivel_subsidio = ? OR nivel_subsidio IS NULL OR nivel_subsidio = '')
-                  AND vigencia_desde <= ? AND (vigencia_hasta IS NULL OR vigencia_hasta >= ?)
-                ORDER BY vigencia_desde ASC
-            """, (
-                factura.pais, factura.era_regulatoria, factura.emisor.nombre, factura.clase,
-                factura.nivel_subsidio, factura.periodo.hasta.isoformat(), factura.periodo.desde.isoformat()
-            )).fetchall()
-        else:
-            tarifas = conn.execute("""
-                SELECT * FROM tabla_tarifaria
-                WHERE pais = ? AND era_regulatoria = ? AND emisor = ? AND clase_tarifaria = ?
-                  AND vigencia_desde <= ? AND (vigencia_hasta IS NULL OR vigencia_hasta >= ?)
-                ORDER BY vigencia_desde ASC
-            """, (
-                factura.pais, factura.era_regulatoria, factura.emisor.nombre,
-                factura.clase, factura.periodo.hasta.isoformat(), factura.periodo.desde.isoformat()
-            )).fetchall()
-
-    if not tarifas:
-        return hallazgos, "AUDITORIA_INCOMPLETA", "Sin cuadro tarifario vigente para país, emisor, clase y subsidio."
-
-    controles_completados = 0
-    for comp in factura.componentes:
-        if comp.concepto not in ("cargo_fijo", "energia_activa"):
-            continue
-        reglas = [t for t in tarifas if t["componente"] == comp.concepto]
-        if not reglas:
-            return hallazgos, "AUDITORIA_INCOMPLETA", f"Falta tarifa vigente para el componente '{comp.concepto}'."
-        if len(reglas) > 1:
-            return hallazgos, "AUDITORIA_INCOMPLETA", "El período atraviesa cambios tarifarios. Cálculo por tramos pendiente."
-
-        regla = reglas[0]
-        if date.fromisoformat(regla["vigencia_desde"]) > factura.periodo.desde or (
-            regla["vigencia_hasta"] and date.fromisoformat(regla["vigencia_hasta"]) < factura.periodo.hasta
-        ):
-            return hallazgos, "AUDITORIA_INCOMPLETA", f"La tarifa de '{comp.concepto}' no cubre el período completo."
-
-        unidad = regla["unidad"].lower()
-        if unidad in ("mes", "ars/mes", "bimestre", "ars/bimestre"):
-            return hallazgos, "AUDITORIA_INCOMPLETA", f"Convención de prorrateo para '{comp.concepto}' ({unidad}) pendiente de homologación."
-        if unidad not in ("kwh", "ars/kwh"):
-            return hallazgos, "AUDITORIA_INCOMPLETA", f"Unidad tarifaria no soportada: {regla['unidad']}."
-
-        tarifa_unit = Decimal(regla["valor"])
-        esperado = (tarifa_unit * Decimal(factura.consumo_facturado_kwh)).quantize(Decimal("0.01"))
-        diferencia = comp.importe - esperado
-        controles_completados += 1
-
-        if diferencia > TOLERANCIA_DIFERENCIA:
-            pct = float((diferencia / esperado) * Decimal("100")) if esperado > 0 else 0.0
-            hallazgos.append({
-                "codigo_hallazgo": "H-004",
-                "tipo_resultado": "COBRO_INDEBIDO",
-                "entra_subtotal_reclamable": True,
-                "componente": comp.concepto,
-                "importe_facturado": f"{comp.importe:.2f}",
-                "importe_esperado": f"{esperado:.2f}",
-                "diferencia": f"{diferencia:.2f}",
-                "porcentaje_desvio": round(pct, 2),
-                "detalle_calculo": f"Facturado: {comp.importe:.2f} vs Esperado: {esperado:.2f} ({tarifa_unit}/kWh x {factura.consumo_facturado_kwh} kWh)",
-                "evidencia_aplicada": f"Tabla tarifaria vigente ({regla['vigencia_desde']}..{regla['vigencia_hasta'] or 'vigente'}) · {regla['fuente_url']}",
-            })
-        elif diferencia < -TOLERANCIA_DIFERENCIA:
-            hallazgos.append({
-                "codigo_hallazgo": "H-004",
-                "tipo_resultado": "INDICIO_PENDIENTE",
-                "entra_subtotal_reclamable": False,
-                "componente": comp.concepto,
-                "importe_facturado": f"{comp.importe:.2f}",
-                "importe_esperado": f"{esperado:.2f}",
-                "diferencia": f"{diferencia:.2f}",
-                "porcentaje_desvio": 0.0,
-                "detalle_calculo": f"Diferencia a favor del usuario o bonificación ({comp.importe:.2f} vs {esperado:.2f}). No reclamable.",
-                "evidencia_aplicada": f"Tabla tarifaria vigente ({regla['vigencia_desde']})",
-            })
-
-    if controles_completados == 0:
-        return hallazgos, "AUDITORIA_INCOMPLETA", "Ningún componente pudo contrastarse completamente."
-    if any(h["tipo_resultado"] == "COBRO_INDEBIDO" and h["entra_subtotal_reclamable"] for h in hallazgos):
-        return hallazgos, "CON_DIFERENCIA", "Diferencia económica demostrada contra cuadro tarifario vigente."
-    if hallazgos:
-        return hallazgos, "CON_OPORTUNIDAD", "Sin cobro indebido demostrado, pero existe gasto evitable o indicio."
-    return hallazgos, "AUDITADA_LIMPIA", "Todos los controles aplicables se completaron sin diferencias."
+    # 4. Selección y comprobación de cobertura/aprobación ANTES del cálculo económico
+    componentes_a_auditar = [c for c in factura.componentes if c.concepto in ("cargo_fijo", "energia_activa")]
+if not componentes_a_auditar:
+return hallazgos, "AUDITORIA_INCOMPLETA", "Sin componentes tarifarios contrastables en la factura."
+selecciones: List[Tuple[Any, Dict[str, Any]]] = []
+for comp in componentes_a_auditar:
+sel = seleccionar_tarifa_aplicable(
+pais=factura.pais,
+emisor=factura.emisor.nombre,
+era_regulatoria=factura.era_regulatoria,
+clase_tarifaria=factura.clase,
+componente=comp.concepto,
+nivel_subsidio=factura.nivel_subsidio,
+periodo_desde=factura.periodo.desde,
+periodo_hasta=factura.periodo.hasta,
+)
+if sel["estado"] != "APLICABLE":
+return hallazgos, "AUDITORIA_INCOMPLETA", f"{sel['estado']}: {sel['motivo']}"
+selecciones.append((comp, sel["tarifa"]))
+# 5. Cálculo económico y construcción de EvidenciaTarifaria inmutable
+for comp, tarifa in selecciones:
+tarifa_unit = Decimal(str(tarifa["valor"]))
+consumo = Decimal(factura.consumo_facturado_kwh)
+esperado = (tarifa_unit * consumo).quantize(Decimal("0.01"))
+diferencia = comp.importe - esperado
+formula = f"{tarifa_unit} {tarifa['unidad']} * {consumo} kWh = {esperado} {factura.moneda}"
+evidencia_obj = EvidenciaTarifaria(
+tarifa_id=int(tarifa["id"]),
+tarifa_version=str(tarifa.get("version") or "1.0"),
+origen=str(tarifa["origen"]),
+referencia_documental=str(tarifa["referencia_documental"]),
+fuente_url=tarifa.get("fuente_url"),
+documento_sha256=str(tarifa["documento_sha256"]),
+ubicacion_documental=str(tarifa["ubicacion_documental"]),
+vigencia_desde=date.fromisoformat(str(tarifa["vigencia_desde"])),
+vigencia_hasta=date.fromisoformat(str(tarifa["vigencia_hasta"])) if tarifa.get("vigencia_hasta") else None,
+valor_aplicado=tarifa_unit,
+unidad=str(tarifa["unidad"]),
+validada_por=str(tarifa["validada_por"]),
+validada_en=datetime.fromisoformat(str(tarifa["validada_en"])),
+)
+evidencia_dump = evidencia_obj.model_dump(mode="json")
+resumen_ev = (
+f"{evidencia_obj.referencia_documental} ({evidencia_obj.ubicacion_documental}) · "
+f"SHA256:{evidencia_obj.documento_sha256[:12]} · Validada por {evidencia_obj.validada_por}"
+)
+if diferencia > TOLERANCIA_DIFERENCIA:
+pct = float((diferencia / esperado) * Decimal("100")) if esperado > 0 else 0.0
+hallazgos.append({
+"codigo_hallazgo": "H-004",
+"tipo_resultado": "COBRO_INDEBIDO",
+"entra_subtotal_reclamable": True,
+"componente": comp.concepto,
+"importe_facturado": f"{comp.importe:.2f}",
+"importe_esperado": f"{esperado:.2f}",
+"diferencia": f"{diferencia:.2f}",
+"porcentaje_desvio": round(pct, 2),
+"detalle_calculo": f"Facturado: {factura.moneda} {comp.importe:.2f} vs Esperado: {factura.moneda} {esperado:.2f} ({formula})",
+"evidencia_aplicada": resumen_ev,
+"evidencias": [evidencia_dump],
+"formula_calculo": formula,
+"datos_utilizados": {"consumo_kwh": factura.consumo_facturado_kwh, "valor_unitario": str(tarifa_unit), "unidad": tarifa["unidad"]},
+"moneda": factura.moneda,
+"version_regla": VERSION_REGLA_TARIFARIA,
+})
+elif diferencia < -TOLERANCIA_DIFERENCIA:
+hallazgos.append({
+"codigo_hallazgo": "H-004",
+"tipo_resultado": "INDICIO_PENDIENTE",
+"entra_subtotal_reclamable": False,
+"componente": comp.concepto,
+"importe_facturado": f"{comp.importe:.2f}",
+"importe_esperado": f"{esperado:.2f}",
+"diferencia": f"{diferencia:.2f}",
+"porcentaje_desvio": 0.0,
+"detalle_calculo": f"Diferencia a favor del usuario ({factura.moneda} {comp.importe:.2f} vs {factura.moneda} {esperado:.2f}). No reclamable.",
+"evidencia_aplicada": resumen_ev,
+"evidencias": [evidencia_dump],
+"formula_calculo": formula,
+"datos_utilizados": {"consumo_kwh": factura.consumo_facturado_kwh, "valor_unitario": str(tarifa_unit)},
+"moneda": factura.moneda,
+"version_regla": VERSION_REGLA_TARIFARIA,
+})
+if any(h["tipo_resultado"] == "COBRO_INDEBIDO" and h["entra_subtotal_reclamable"] for h in hallazgos):
+return hallazgos, "CON_DIFERENCIA", "Diferencia económica demostrada contra tarifa aprobada y vigente."
+if hallazgos:
+return hallazgos, "CON_OPORTUNIDAD", "Control tarifario completado sin cobro indebido; existen gastos evitables o indicios."
+return hallazgos, "AUDITADA_LIMPIA", "Control tarifario de energía completado sin diferencias dentro del alcance declarado."

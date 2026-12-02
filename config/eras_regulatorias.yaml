@@ -14,6 +14,7 @@ eras:
     norma_base: "Resolución ENRE / OCEBA (Vigencia previa a RASE)"
     vigencia_desde: "2021-01-01"
     vigencia_hasta: "2022-08-31"
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "activa_para_reclamo_retroactivo"
     permite_comparacion_con: ["ar-pre-segmentacion-2021"]
     notas: "Régimen previo al Registro de Acceso a los Subsidios a la Energía (RASE)."
@@ -24,6 +25,7 @@ eras:
     norma_base: "Decreto PEN 332/2022 y Resolución SE 627/2022"
     vigencia_desde: "2022-09-01"
     vigencia_hasta: "2025-12-31"
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "activa_para_reclamo_retroactivo"
     permite_comparacion_con: ["ar-segmentacion-2022"]
     notas: "Estructura tripartita N1, N2 y N3."
@@ -34,6 +36,7 @@ eras:
     norma_base: "Decreto PEN 943/2025 y Resoluciones ENRE / OCEBA 2026"
     vigencia_desde: "2026-01-01"
     vigencia_hasta: null
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "vigente"
     permite_comparacion_con: ["ar-decreto943-2026"]
     notas: "Reemplaza la nomenclatura N1/N2/N3 por Subsidio Focalizado vs. Sin Subsidio."
@@ -44,6 +47,7 @@ eras:
     norma_base: "Ley 27.191 y Resolución MEyM 281-E/2017 (CAMMESA / MATER)"
     vigencia_desde: "2021-01-01"
     vigencia_hasta: null
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "vigente"
     permite_comparacion_con: ["ar-mater-renovable"]
     notas: "Contratos bilaterales entre generadores renovables y Grandes Usuarios en USD/MWh."
@@ -54,6 +58,7 @@ eras:
     norma_base: "Resolução Normativa ANEEL 414/2010"
     vigencia_desde: "2021-01-01"
     vigencia_hasta: "2021-12-31"
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "activa_para_reclamo_retroactivo"
     permite_comparacion_con: ["br-ren414-2021"]
     notas: "Marco regulatorio anterior a la consolidación de reglas de prestación del servicio."
@@ -64,6 +69,7 @@ eras:
     norma_base: "Resolução Normativa ANEEL 1.000/2021"
     vigencia_desde: "2022-01-01"
     vigencia_hasta: null
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "vigente"
     permite_comparacion_con: ["br-ren1000-2021"]
     notas: "Desagrega Tarifa de Energia (TE), TUSD, Bandeiras Tarifárias y tributos ICMS/PIS/COFINS."
@@ -74,6 +80,7 @@ eras:
     norma_base: "Circular CNMC 3/2020 y Real Decreto 148/2021"
     vigencia_desde: "2021-06-01"
     vigencia_hasta: "2023-12-31"
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "activa_para_reclamo_retroactivo"
     permite_comparacion_con: ["es-20td-2021", "es-pvpc-indexado-2024"]
     notas: "Unifica antiguas tarifas 2.0A, 2.0DHA, 2.1A en peaje 2.0TD."
@@ -84,6 +91,7 @@ eras:
     norma_base: "Real Decreto 446/2023 y Resoluciones CNMC Peajes/Cargos"
     vigencia_desde: "2024-01-01"
     vigencia_hasta: null
+    convencion_fechas: "inclusivo_extremos"
     estado_ciclo_vida: "vigente"
     permite_comparacion_con: ["es-20td-2021", "es-pvpc-indexado-2024"]
     notas: "Mantiene estructura de peajes 2.0TD (P1/P2/P3) incorporando cesta de mercados a plazo en PVPC."
