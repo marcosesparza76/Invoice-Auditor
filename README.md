@@ -3,7 +3,7 @@
 
 [![CI · Validación de Adaptadores y Golden Set](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml/badge.svg)](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml)
 
-[License: MIT]([[https://shields.io](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://github.com/marcosesparza76/Invoice-Auditor/blob/main/LICENSE))](LICENSE)
+[![License: MIT]([https://shields.io](https://img.shields.io/badge/Python-3.11%2B-blue.svg))](LICENSE)
 
 [![Python 3.11+]([https://shields.io](https://www.python.org/static/img/python-logo.png))](https://python.org)
 
