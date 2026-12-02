@@ -23,6 +23,9 @@ EstadoAuditoria = Literal[
     "REVISION_HUMANA",
 ]
 
+OrigenTarifa = Literal["EJEMPLO", "OFICIAL", "CONTRACTUAL"]
+EstadoValidacionTarifa = Literal["PENDIENTE", "APROBADA", "RECHAZADA"]
+
 
 class EmisorCanonico(BaseModel):
     nombre: str
@@ -60,6 +63,22 @@ class TotalesCanonicos(BaseModel):
     total: Decimal
 
 
+class EvidenciaTarifaria(BaseModel):
+    tarifa_id: int
+    tarifa_version: str
+    origen: str
+    referencia_documental: str
+    fuente_url: Optional[str] = None
+    documento_sha256: str
+    ubicacion_documental: str
+    vigencia_desde: date
+    vigencia_hasta: Optional[date] = None
+    valor_aplicado: Decimal
+    unidad: str
+    validada_por: str
+    validada_en: datetime
+
+
 class HallazgoAuditoria(BaseModel):
     codigo_hallazgo: str
     tipo_resultado: TipoResultadoEconomico
@@ -71,6 +90,11 @@ class HallazgoAuditoria(BaseModel):
     porcentaje_desvio: float = 0.0
     detalle_calculo: str
     evidencia_aplicada: Optional[str] = None
+    evidencias: List[EvidenciaTarifaria] = Field(default_factory=list)
+    formula_calculo: Optional[str] = None
+    datos_utilizados: Dict[str, Any] = Field(default_factory=dict)
+    moneda: str = "ARS"
+    version_regla: str = "1.0"
 
 
 class MetadataExtraccion(BaseModel):
