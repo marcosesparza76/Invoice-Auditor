@@ -5,7 +5,7 @@
 
 [![License: MIT]([https://shields.io](https://github.com/marcosesparza76/Invoice-Auditor/blob/main/LICENSE))](LICENSE)
 
-[![Python 3.11+](https://shields.io)](https://python.org)
+[![Python 3.11+]([https://shields.io](https://www.python.org/static/img/python-logo.png))](https://python.org)
 
 ## 📋 Overview
 
