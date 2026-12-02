@@ -5,7 +5,7 @@
 
 [![License: MIT]([https://shields.io](https://img.shields.io/badge/Python-3.11%2B-blue.svg))](LICENSE)
 
-[![Python 3.11+]([https://shields.io](https://www.python.org/static/img/python-logo.png))](https://python.org)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://python.org)
 
 ## 📋 Overview
 
