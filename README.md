@@ -3,6 +3,8 @@
 
 [![CI · Validación de Adaptadores y Golden Set](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml/badge.svg)](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml)
 
+[![Licencia](https://github.com/marcosesparza76/Invoice-Auditor/edit/main/licence)
+
 ## 📋 Overview
 
 **Core Thesis:** Reading the bill is only the prerequisite. The actual product is finding lost money systematically and demonstrably.
