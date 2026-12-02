@@ -3,7 +3,9 @@
 
 [![CI · Validación de Adaptadores y Golden Set](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml/badge.svg)](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml)
 
-[Licencia](https://github.com/marcosesparza76/Invoice-Auditor/blob/main/LICENSE)
+[![License: MIT]([https://shields.io](https://github.com/marcosesparza76/Invoice-Auditor/blob/main/LICENSE))](LICENSE)
+
+[![Python 3.11+](https://shields.io)](https://python.org)
 
 ## 📋 Overview
 
