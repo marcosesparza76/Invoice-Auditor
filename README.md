@@ -1,94 +1,154 @@
-﻿# ⚡ Invoice Auditor — Motor de Hallazgos de Dinero Perdido en Facturas Eléctricas
+﻿# ⚡ Invoice Auditor — Deterministic Utility Bill Financial Leakage & Regulatory Audit Engine
 
-![CI · Validación de Adaptadores y Golden Set](https://github.com)
+[![CI · Validación de Adaptadores y Golden Set](https://github.com)](https://github.com)
+[![License: MIT](https://shields.io)](LICENSE)
+[![Python 3.11+](https://shields.io)](https://python.org)
 
-**Tesis del proyecto:** leer la factura es el paso previo. El producto es encontrar dinero perdido de forma sistemática y demostrable.
+## 📋 Overview
 
-**Invoice Auditor** identifica cobros indebidos y gastos evitables en facturas eléctricas, con cálculos reproducibles y evidencia por período. Cuando no puede demostrar una diferencia, lo declara explícitamente (`AUDITORIA_INCOMPLETA`).
+**Core Thesis:** Reading the bill is only the prerequisite. The actual product is finding lost money systematically and demonstrably.
 
-No es un OCR ni un dashboard genérico: es un motor determinístico de reglas que, para cada factura, responde una sola pregunta: **¿esta cuenta se puede demostrar, y si no cierra, cuánto dinero hay y de qué tipo?**
+**Invoice Auditor** is a deterministic, rule-driven ingestion, anonymization, arithmetic verification, and financial leakage audit engine for electricity utility bills across **Argentina, Brazil, and Spain**. It transforms unstructured PDFs and mobile captures into legally traceable audit dossiers, identifying provable overcharges (`COBRO_INDEBIDO`) and avoidable technical expenses (`GASTO_EVITABLE`) with reproducible calculations and per-period evidence—and when a difference cannot be proven, it explicitly abstains (`AUDITORIA_INCOMPLETA`).
 
-## 1. Qué es y qué no es
+Unlike black-box LLM wrappers, fragile web scrapers, or optimistic alert lists, this engine answers one question per bill: **Can this account be proven—and if it does not reconcile, how much money is at stake and under which exact category?**
 
-| Es | No es |
-| :--- | :--- |
-| Un motor determinístico de reglas con evidencia por período | Un modelo de lenguaje que "interpreta" la factura |
-| Un auditor que distingue **cobro indebido** de **gasto evitable** y de **indicio** | Una lista de alertas donde todo suma al mismo total |
-| Un sistema que puede decir *"no puedo afirmarlo"* (`AUDITORIA_INCOMPLETA`) | Un generador de veredictos optimista |
-| Un lector protegido por regresiones contra Golden Set validado | Una app que depende de scrapers o integraciones frágiles |
+## 🎯 Key Objectives
 
-**Principio rector:** sin evidencia suficiente no hay conclusión. Un resultado limpio (`AUDITADA_LIMPIA`) solo se emite cuando los controles tarifarios y normativos se completaron.
+1. **Deterministic Financial Leakage Detection (`H-001` – `H-010`):** Detect unauthorized add-ons, overlapping billing periods, tariff schedule overcharges, uncredited adjustments, excessive VAT bases, and reactive power penalties using exact `Decimal` math.
+2. **Strict Separation of Economic Outcomes:** Never inflate claims by mixing provable overcharges (`COBRO_INDEBIDO`) with future technical savings (`GASTO_EVITABLE`) or unverified leads (`INDICIO_PENDIENTE`).
+3. **Honest Abstention & Post-Audit Governance:** Emit clean verdicts (`AUDITADA_LIMPIA`) only when independent tariff tables and regulatory controls actually ran; otherwise declare `AUDITORIA_INCOMPLETA`.
+4. **Declarative Multi-Country Architecture:** Support regional utility formats (Edenor, EDEA, Edesur, Edelap, CALP Pinamar, EPE Santa Fe, Genneia MATER in Argentina; Enel Rio / Búzios in Brazil) purely via versioned `.yaml` adapters without modifying Python runtime code.
+5. **Privacy by Design & CI/CD Regression Gate:** Pseudonymize PII in memory with salted SHA-256 tokens (`SUM_...`), enforce explicit unchecked consent, support audited on-demand erasure (`DELETE /suministros/{id}`), and gate every commit via `pytest` against a binary-redacted Golden Set.
 
-## 2. Los Tres Resultados Económicos (No se mezclan)
+## 📊 Separation of Economic Outcomes (Never Mixed)
 
-| Resultado | Qué significa | ¿Entra al subtotal reclamable? |
-| :--- | :--- | :--- |
-| **`COBRO_INDEBIDO`** | Diferencia documentada contra norma, contrato o cuadro vigente, con cálculo reproducible (`H-003`, `H-004`, `H-006`, `H-008`, `H-009`). | **Sí** |
-| **`GASTO_EVITABLE`** | Dinero que se puede dejar de pagar con una intervención técnica (`H-002` potencia, `H-007` energía reactiva). | **No** (se informa aparte como ahorro futuro) |
-| **`INDICIO_PENDIENTE`** | Patrón anómalo que requiere contrato, lectura real o norma para convertirse en diferencia (`H-001`, `H-005`, `H-010`). | **No** (no se le asigna monto reclamable) |
+| Economic Outcome | What It Means | Enters Claimable Subtotal? |
+| :--- | :--- | :---: |
+| **`COBRO_INDEBIDO`** | Documented overcharge against regulation, contract, or official tariff table with reproducible math (`H-003`, `H-004`, `H-006`, `H-008`, `H-009`). | **Yes** |
+| **`GASTO_EVITABLE`** | Avoidable ongoing expense reducible via technical intervention (`H-002` contracted power, `H-007` reactive power / capacitor bank). | **No** *(reported separately as future savings)* |
+| **`INDICIO_PENDIENTE`** | Anomalous pattern requiring contract, actual meter reading, or local ordinance to confirm (`H-001` third-party charges, `H-005` consecutive estimates, `H-010` reading consistency). | **No** *(zero claimable amount assigned)* |
 
-## 3. Catálogo de Hallazgos (`H-001` – `H-010`)
+## 🗂 Repository Structure
 
-| ID | Qué detecta | Resultado | Evidencia mínima |
-| :--- | :--- | :--- | :--- |
-| **H-001** | Cargo ajeno al suministro (seguros, asistencias, tasas municipales incluidas indebidamente) | `INDICIO_PENDIENTE` → `COBRO_INDEBIDO` si falta consentimiento | Condiciones contractuales, norma aplicable, comprobante de alta |
-| **H-002** | Potencia o capacidad contratada superior a la demanda máxima registrada | `GASTO_EVITABLE` | Demanda máxima de últimos 12 meses y condiciones contractuales |
-| **H-003** | Cargo o período duplicado (solapamiento de `periodo_desde`/`periodo_hasta` en mismo `SUM_`) | `COBRO_INDEBIDO` | Serie documental del mismo suministro y trazabilidad cargo a cargo |
-| **H-004** | Tarifa o categoría incorrecta (precio unitario o escalón distinto al vigente) | `COBRO_INDEBIDO` | Cuadro tarifario independiente, clase, nivel de subsidio y vigencia |
-| **H-005** | Lectura estimada reiterada (2 o más ciclos consecutivos) | `INDICIO_PENDIENTE` | Lecturas reales, tipo de lectura por ciclo y reconciliación |
-| **H-006** | Prorrateo excesivo (días facturados distintos a los reales o cuadro nuevo retroactivo) | `COBRO_INDEBIDO` | Convención de días del régimen y fórmula explícita |
-| **H-007** | Penalidad por factor de potencia / energía reactiva | `GASTO_EVITABLE` | Umbral y fórmula locales, mediciones y evaluación capacitiva |
-| **H-008** | Base imponible incorrecta (IVA o tasas sobre conceptos exentos o mal alcanzados) | `COBRO_INDEBIDO` | Regla fiscal por jurisdicción y condición del usuario |
-| **H-009** | Crédito o refacturación reconocida en factura previa y no acreditada | `COBRO_INDEBIDO` | Nota de crédito o ajuste emitido y comprobante del ciclo posterior |
-| **H-010** | Consumo facturado inconsistente con las lecturas del mismo ciclo | `INDICIO_PENDIENTE` | Lectura anterior, lectura actual y consumo facturado del ciclo |
+```text
+invoice-auditor/
+├── .github/
+│   └── workflows/
+│       └── ci_validate.yml             # Linux CI regression gate (YAML, Golden Set, H-001..H-010)
+├── .streamlit/
+│   └── config.toml                     # Executive dark boardroom theme configuration
+├── adapters/
+│   ├── ar/                             # Argentine utility adapters (Edenor, EDEA, Edesur, Edelap, CALP, EPE, Genneia MATER)
+│   ├── br/                             # Brazilian utility adapters (Enel Rio / Búzios REN 1.000/2021)
+│   └── es/                             # Spanish tariff adapters (2.0TD)
+├── config/
+│   ├── catalogo_hallazgos.yaml         # Standardized H-001 to H-010 finding taxonomy & evidence rules
+│   ├── conceptos_canonicos.yaml        # Canonical billing line-item dictionary
+│   └── eras_regulatorias.yaml          # Regulatory regime boundaries (Decree 332/22, 943/25, MATER, REN 1.000)
+├── data/
+│   └── templates/                      # CSV templates for official gazetted tariff schedules
+├── scripts/
+│   ├── anonimizar_lote.py              # 1-to-1 synthetic PII redaction & image quality gate
+│   ├── generar_golden_json.py          # Ground Truth JSON fixture generator
+│   └── import_tarifas.py               # Bulk official tariff schedule loader (--dry-run supported)
+├── src/
+│   ├── api/
+│   │   └── main.py                     # FastAPI REST service (/auditar, /expedientes, /resumen-patrimonial, /metricas)
+│   ├── core/
+│   │   ├── database.py                 # SQLite persistence & official tariff lookup engine
+│   │   ├── privacy.py                  # Salted SHA-256 pseudonymization (fail-closed in prod) & binary redaction
+│   │   ├── schema.py                   # Pydantic v2 canonical models & explicit audit states
+│   │   └── transforms.py               # Exact multi-currency Decimal & date parsers (ARS, USD, BRL, EUR)
+│   ├── pipeline/
+│   │   ├── image_preprocessor.py       # OpenCV Laplacian sharpness, CLAHE & deskew gate
+│   │   ├── step1_ingest.py             # Zero-OCR PyMuPDF + RapidOCR/PaddleOCR hybrid router
+│   │   ├── step5_verify.py             # Dual verification (5A Arithmetic Closure + 5B Leakage & Tariff Audit)
+│   │   └── runner.py                   # 6-layer deterministic orchestrator
+│   ├── reports/
+│   │   └── pdf_report.py               # ReportLab formal pericial PDF dossier generator
+│   └── ui/
+│       ├── landing_upload.py           # Citizen upload portal with explicit unchecked consent
+│       └── review_app.py               # Internal HITL & 60-month patrimonial aggregation console
+├── tests/
+│   ├── golden_set/                     # Physically redacted PDFs + validated Ground Truth JSONs
+│   ├── test_golden_set.py              # YAML schema & strict Golden Set regression tests
+│   └── test_patrones_dinero_perdido.py # Pathological leakage suite (H-001, H-003, H-005, H-007, H-008)
+├── web/
+│   └── index.html                      # Lightweight citizen-facing landing page
+├── streamlit_app.py                    # Streamlit Community Cloud entry point
+├── pyproject.toml                      # Pytest path & project configuration
+├── requirements.txt                    # Python dependencies
+├── LICENSE                             # MIT License
+└── README.md                           # Project documentation
+```
 
-*(Nota sobre MATER: la facturación mayorista en el Mercado a Término comparte el lector y el esquema canónico, pero está aislada de reglas de distribución residencial).*
-
-## 4. Arquitectura de Seis Capas
-
-1. **Ingesta (`PyMuPDF` / `OpenCV + RapidOCR/PaddleOCR`):** Prioriza texto vectorial nativo y calcula huella `SHA-256` del binario.
-2. **Identificación:** Cruce por marcadores regulatorios inmutables en encabezado (nunca por logos ni códigos QR).
-3. **Extracción Declarativa (`adapters/*.yaml`):** Regex acotadas y transformadores estrictos de `Decimal` y fechas.
-4. **Normalización Canónica (`FacturaCanonica`):** Seudonimización salteada de PII (`SUM_...`) y mapeo de conceptos (`config/conceptos_canonicos.yaml`).
-5. **Verificación Dual y Longitudinal:**
-   - **5A (Cierre Aritmético):** Autotest exacto (`delta <= max(0.5%, 0.10)`).
-   - **5B (Contraste Normativo + Memoria `SUM_`):** Evalúa `H-001` a `H-010` con abstención explícita cuando falta tarifa oficial.
-6. **Gobierno y Estados Explícitos:** Asigna estado post-auditoría (`RECIBIDA`, `RECHAZADA`, `EN_REVISION`, `LEIDA`, `AUDITORIA_INCOMPLETA`, `AUDITADA_LIMPIA`, `CON_DIFERENCIA`, `CON_OPORTUNIDAD`).
-
-## 5. Gobierno del Servicio (ITIL 4 Aplicado)
-
-- **Incident Management:** Documentos sin cierre aritmético o sin emisor entran a `EN_REVISION` (cuarentena HITL).
-- **Problem Management:** Incidentes repetidos por rediseño de factura o cambio regulatorio se resuelven versionando el adaptador `.yaml`.
-- **Change Enablement:** Todo cambio en `.yaml`, conceptos o cuadros pasa por `pytest` contra el Golden Set con Ground Truth `.json`.
-- **Service Configuration Management (CMDB):** Cada expediente vincula `sha256_archivo` + versión exacta del adaptador + vigencia tarifaria.
-- **Information Security Management:** PII seudonimizada con sal (fail-closed en producción), consentimiento explícito desmarcado por defecto, cero retención de PDFs crudos en campaña y borrado a pedido auditado (`DELETE /suministros/{suministro_anon}`).
-
-## 6. Puesta en Marcha
+## ⚙ Prerequisites & Quickstart
 
 ```powershell
-python -m venv .venv && .\.venv\Scripts\Activate.ps1
+# 1. Create and activate virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Suite de regresión (sintaxis YAML + Golden Set Ground Truth + Patrones H-001..H-010)
+# 2. Run deterministic regression suite (YAML + Golden Set + Leakage Patterns)
 python -m pytest -v
 
-# Importar cuadro tarifario oficial
+# 3. Dry-run & import official gazetted tariff schedules
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv --dry-run
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
-# API REST + Landing Ciudadana (http://127.0.0.1:8000)
-uvicorn src.api.main:app --reload --port 8000
+# 4. Launch Executive Streamlit Console (http://localhost:8502)
+streamlit run streamlit_app.py --server.port 8502
 
-# Consola Interna HITL y Agregador Patrimonial de 60 Meses (puerto 8502)
-streamlit run src/ui/review_app.py --server.port 8502
+# 5. Launch FastAPI REST Service & Citizen Portal (http://127.0.0)
+uvicorn src.api.main:app --reload --port 8000
 ```
 
-## 7. Lo que este repositorio no demuestra
+## 🛠 Technical Challenges & Post-Mortem
 
-- **Tarifas de desarrollo:** Las tarifas sembradas automáticamente (`seed_cuadros_ejemplo`) sirven para probar el motor, no para sostener un reclamo formal sin cargar la resolución oficial vigente.
-- **Cobertura completa de Brasil y España:** Aunque existen adaptadores iniciales (`adapters/br/enel_rj_2026.yaml`), la validación con cuadros homologados de ANEEL y CNMC es trabajo en curso.
-- **Validez legal automática:** Todo monto identificado como `COBRO_INDEBIDO` requiere revisión humana y respaldo documental antes de presentarse ante la distribuidora o el ente regulador.
+1. **Multi-Line Municipal Taxes & Informative Subtotals (Edenor & EDEA):**
+   - *Issue:* `PyMuPDF` split municipal contribution clauses across lines, while EDEA printed intermediate subtotals (`C.F +ENERGIA SIN SUBSIDIO`), negative advance deposits, and asterisk padding (`$*****88.748,61`).
+   - *Solution:* Replaced single-line wildcards with bounded multi-line lookaheads, excluded informative subtotals from component rules, and implemented signed `Decimal` parsing with padding sanitization in `transforms.py`.
+2. **Preventing Inflated Claims & False Clean Verdicts:**
+   - *Issue:* Mixing reactive power surcharges (`H-007`) or unverified add-ons (`H-001`) into claimable totals overstated recoverable amounts, while missing tariff rows previously defaulted to `PUBLICABLE`.
+   - *Solution:* Enforced strict separation into `COBRO_INDEBIDO`, `GASTO_EVITABLE`, and `INDICIO_PENDIENTE`, and introduced post-audit honest abstention (`AUDITORIA_INCOMPLETA`).
+3. **Clean CI Database Initialization:**
+   - *Issue:* Running `pytest` on a fresh Linux runner without a pre-existing SQLite file raised `no such table: cuadros_tarifarios`.
+   - *Solution:* Unified all tariff lookups onto `tabla_tarifaria` initialized automatically by `init_db()` and seeded deterministically during tests.
 
-## Licencia
+## 🏛 ITIL 4 Operational Governance
 
-Distribuido bajo licencia **MIT** (`LICENSE`).
+- **Incident Management:** Bills failing arithmetic closure (`delta > max(0.5%, 0.10)`) or scoring `< 0.85` confidence are quarantined in `EN_REVISION` for HITL inspection.
+- **Problem Management:** Layout redesigns or regulatory shifts (e.g., Decree 332/22 to Decree 943/25) are resolved structurally via versioned `.yaml` adapters.
+- **Change Enablement:** Every pull request and push triggers `.github/workflows/ci_validate.yml` running `pytest -v`.
+- **Service Configuration Management (CMDB):** Every audit dossier binds binary `SHA-256`, exact adapter version, and tariff resolution validity dates.
+
+## 🔬 Methodological Scope & Declared Limitations
+
+- **Development Seed Tariffs:** Built-in sample rows (`seed_cuadros_ejemplo`) validate engine mechanics and must not be used for formal legal claims without importing the official gazetted resolution (`ENRE` / `OCEBA` / `ANEEL` / `CNMC`).
+- **Wholesale MATER Isolation:** Commercial generator contracts (`Genneia MATER`) share the ingestion and canonical layer but are isolated from residential distribution rules.
+- **Human Legal Sign-Off:** Every `COBRO_INDEBIDO` dossier requires human review and supporting contractual/regulatory documentation before filing with a utility or regulator.
+
+## 🧠 Process Evaluation & Metacognition
+
+1. **From OCR Wrapper to Financial Leakage Engine:** Recognized that reading PDFs is commodity infrastructure; true user value lies in longitudinal `SUM_` series analysis (`H-003` overlapping periods, `H-005` repeated estimates, `H-009` uncredited adjustments) and 60-month patrimonial consolidation.
+2. **From Naive Alerts to Auditable Restraint:** Adopted the rule that *an auditor that cannot state its own limits is just a calculator with opinions*, leading to explicit `AUDITORIA_INCOMPLETA` states and strict separation of recoverable vs. avoidable costs.
+
+## 🌐 Cross-Industry Reusability
+
+The underlying architecture (**Declarative YAML Parsers + Exact Decimal Arithmetic Closure + Salted PII Pseudonymization + SQLite/Postgres Evidence Store + FastAPI/Streamlit**) serves as a reusable template for:
+- **Water, Gas & Telecom Auditing:** Detecting duplicate billing cycles, unauthorized value-added services, and tax-base errors.
+- **Commercial Real Estate & Condos (PropTech):** Auditing multi-meter common-area utility bills and power-factor penalties across building portfolios.
+- **Corporate FinOps & Logistics:** Reconciling freight invoices and recurring SaaS/cloud billing against contracted rate cards.
+
+## ❓ Technical FAQ
+
+**1. Why use deterministic YAML + Regex rules instead of an LLM to extract bills?**
+LLMs hallucinate digits, silently round decimals, and cannot guarantee exact arithmetic closure. Declarative YAML rules combined with `Decimal` balance checks guarantee 100% reproducibility and legal traceability.
+
+**2. How is user privacy protected when uploading real bills?**
+Supply IDs and meter numbers are hashed in memory using a salted SHA-256 function (`SUM_...`) that fails closed in production if unconfigured. Public portal uploads require explicit unchecked consent, discard raw PDFs immediately after extraction, and support audited deletion via `DELETE /suministros/{suministro_anon}`.
+
+## 🤝 Contributing & License
+
+Contributions, new utility `.yaml` adapters, and anonymized test fixtures are welcome. Distributed under the **MIT License** (`LICENSE`).
