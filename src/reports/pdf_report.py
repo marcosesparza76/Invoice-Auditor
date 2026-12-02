@@ -134,7 +134,7 @@ def generar_informe_pericial_pdf(
     evitables = [h for h in hallazgos if h.get("tipo_resultado") == "GASTO_EVITABLE"]
     indicios = [h for h in hallazgos if h.get("tipo_resultado") == "INDICIO_PENDIENTE"]
 
-    def _render_bloque(titulo: str, items: List[Dict[str, Any]], vacio_txt: str) -> None:
+    def _render_bloque(titulo: str, items: List[Dict[str, Any]], vacio_txt: str, es_confirmado: bool = False) -> None:
         story.append(Paragraph(titulo, style_h3))
         if not items:
             story.append(Paragraph(vacio_txt, style_body))
@@ -144,19 +144,53 @@ def generar_informe_pericial_pdf(
             cod = h.get("codigo_hallazgo", "N/D")
             info_cat = catalogo.get(cod, {})
             nombre_h = info_cat.get("nombre", h.get("componente", "Observación Técnica"))
-            evidencia = h.get("evidencia_aplicada") or info_cat.get("evidencia_minima", "Verificación documental del período.")
-            story.append(Paragraph(f"<b>#{idx} [{cod}] — {nombre_h}</b>", style_body))
-            story.append(Paragraph(f"• <b>Detalle técnico:</b> {h['detalle_calculo']}", style_body))
-            story.append(Paragraph(f"• <b>Evidencia / respaldo:</b> {evidencia}", style_body))
-            story.append(Spacer(1, 2 * mm))
+            evs_raw = h.get("evidencias") or []
+            if isinstance(h.get("evidencias_json"), str):
+                import json as _j
+                try:
+                    evs_raw = _j.loads(h["evidencias_json"])
+                except Exception:
+                    pass
+
+            story.append(Paragraph(f"<b>#{idx} [{cod}] — {nombre_h} ({h.get('componente', '')})</b>", style_body))
+            if es_confirmado:
+                story.append(Paragraph(f"• <b>1. Importe facturado:</b> {mon} {h.get('importe_facturado', '0.00')}", style_body))
+                story.append(Paragraph(f"• <b>2. Importe esperado:</b> {mon} {h.get('importe_esperado', '0.00')} (Diferencia: {mon} {h.get('diferencia', '0.00')})", style_body))
+                story.append(Paragraph(f"• <b>3. Fórmula y cálculo:</b> {h.get('formula_calculo') or h['detalle_calculo']}", style_body))
+                if evs_raw:
+                    ev = evs_raw[0]
+                    story.append(Paragraph(
+                        f"• <b>4. Referencia documental:</b> {ev.get('referencia_documental')} (Origen: {ev.get('origen')} · SHA256: {str(ev.get('documento_sha256', ''))[:16]} · Validada por: {ev.get('validada_por')})",
+                        style_body,
+                    ))
+                    story.append(Paragraph(
+                        f"• <b>5. Vigencia y ubicación:</b> {ev.get('vigencia_desde')} a {ev.get('vigencia_hasta') or 'vigente'} · Ubicación: {ev.get('ubicacion_documental')}",
+                        style_body,
+                    ))
+                else:
+                    evidencia = h.get("evidencia_aplicada") or "Sin snapshot estructurado adjunto."
+                    story.append(Paragraph(f"• <b>4-5. Respaldo:</b> {evidencia}", style_body))
+                story.append(Paragraph(
+                    "• <b>6. Límites y revisión:</b> Aplica exclusivamente al control tarifario del período indicado; "
+                    "<b>pendiente de revisión para eventual reclamo</b>.",
+                    style_body,
+                ))
+            else:
+                evidencia = h.get("evidencia_aplicada") or info_cat.get("evidencia_minima", "Verificación documental del período.")
+                story.append(Paragraph(f"• <b>Detalle técnico:</b> {h['detalle_calculo']}", style_body))
+                story.append(Paragraph(f"• <b>Evidencia / alcance:</b> {evidencia}", style_body))
+            story.append(Spacer(1, 2.5 * mm))
 
     _render_bloque(
         "3.1. Diferencias confirmadas potencialmente reclamables (COBRO_INDEBIDO)",
         confirmados,
         "No se registran diferencias confirmadas reclamables en este comprobante.",
+        es_confirmado=True,
     )
     total_reclamable = sum((Decimal(str(h["diferencia"])) for h in confirmados), Decimal("0.00"))
     story.append(Paragraph(f"<b>SUBTOTAL RECLAMABLE DEMOSTRADO: {mon} {total_reclamable:,.2f}</b>", style_body))
+    if confirmados:
+        story.append(Paragraph("<i>Estado administrativo: pendiente de revisión para eventual reclamo.</i>", style_body))
     story.append(Spacer(1, 3 * mm))
 
     _render_bloque(
@@ -170,7 +204,6 @@ def generar_informe_pericial_pdf(
         "No se registran indicios pendientes de conciliación documental.",
     )
 
-    # Conclusión condicionada estrictamente al estado real
     story.append(Spacer(1, 2 * mm))
     if estado_aud == "AUDITADA_LIMPIA" and not confirmados:
         story.append(Paragraph(
