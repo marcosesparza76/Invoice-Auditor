@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 import csv
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -33,6 +33,12 @@ class FilaTarifariaInput(BaseModel):
     vigencia_desde: date
     vigencia_hasta: Optional[date] = None
     fuente_url: str = Field(..., pattern="^https?://")
+    origen: str = Field(default="OFICIAL", pattern="^(EJEMPLO|OFICIAL|CONTRACTUAL)$")
+    referencia_documental: str = Field(default="")
+    documento_sha256: str = Field(default="")
+    ubicacion_documental: str = Field(default="")
+    version: str = Field(default="1.0")
+    requiere_nivel_subsidio: int = Field(default=1)
 
     @field_validator("era_regulatoria")
     @classmethod
@@ -88,7 +94,6 @@ class FilaTarifariaInput(BaseModel):
 
 
 def _leer_filas_origen(path: Path) -> list[dict]:
-    """Soporta tanto archivos CSV (',' o ';') como libros de Excel (.xlsx / .xls)."""
     ext = path.suffix.lower()
     if ext in (".xlsx", ".xls"):
         import openpyxl
@@ -98,35 +103,13 @@ def _leer_filas_origen(path: Path) -> list[dict]:
         if not rows:
             return []
         headers = [str(h).strip() if h is not None else "" for h in rows[0]]
-        resultado = []
-        for r in rows[1:]:
-            if not any(r):
-                continue
-            resultado.append({headers[i]: r[i] for i in range(len(headers)) if headers[i]})
-        return resultado
+        return [{headers[i]: r[i] for i in range(len(headers)) if headers[i]} for r in rows[1:] if any(r)]
 
     muestra = path.read_text(encoding="utf-8-sig")[:2048]
     delimitador = ";" if muestra.count(";") > muestra.count(",") else ","
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f, delimiter=delimitador)
-        return [
-            {k.strip(): v for k, v in row.items() if k}
-            for row in reader
-            if any(row.values())
-        ]
-
-def archivar_historial_vencido(conn, meses_prescripcion: int = 60) -> int:
-    """Archiva expedientes cuya fecha de fin supere la ventana legal de 5 años (60 meses)."""
-    limite_fecha = (date.today() - timedelta(days=meses_prescripcion * 30)).isoformat()
-    cur = conn.execute(
-        """
-        UPDATE expedientes_auditoria
-        SET estado = 'ARCHIVADO_5_ANIOS'
-        WHERE periodo_hasta < ? AND estado != 'ARCHIVADO_5_ANIOS'
-        """,
-        (limite_fecha,),
-    )
-    return cur.rowcount
+        return [{k.strip(): v for k, v in row.items() if k} for row in reader if any(row.values())]
 
 
 def importar_csv_tarifas(
@@ -135,56 +118,61 @@ def importar_csv_tarifas(
     dry_run: bool = False,
     db_path: Path = DB_PATH,
 ) -> dict:
-    """Valida e importa un archivo CSV o Excel (.xlsx) de cuadros tarifarios a SQLite."""
+    """Valida e importa cuadros tarifarios como PENDIENTE (importar nunca aprueba)."""
     path = Path(csv_path)
     if not path.exists():
         raise FileNotFoundError(f"No se encontró el archivo: {csv_path}")
 
     init_db(db_path)
-
     filas_crudas = _leer_filas_origen(path)
     filas_validadas: list[FilaTarifariaInput] = []
     errores: list[str] = []
+    claves_vistas: set[tuple] = set()
 
     for idx, row in enumerate(filas_crudas, start=2):
         try:
             fila = FilaTarifariaInput(**row)
             if fila.vigencia_hasta and fila.vigencia_hasta < fila.vigencia_desde:
                 raise ValueError("vigencia_hasta es anterior a vigencia_desde")
+            clave = (
+                fila.pais, fila.emisor, fila.era_regulatoria,
+                fila.clase_tarifaria, fila.nivel_subsidio,
+                fila.componente, fila.vigencia_desde.isoformat(),
+            )
+            if clave in claves_vistas:
+                raise ValueError(f"Fila duplicada o ambigua en el archivo de origen: {clave}")
+            claves_vistas.add(clave)
             filas_validadas.append(fila)
         except Exception as e:
             errores.append(f"Línea {idx}: {e}")
 
     if errores:
-        return {"ok": False, "insertados": 0, "actualizados": 0, "errores": errores}
+        return {"ok": False, "insertados": 0, "estado_inicial": "PENDIENTE", "errores": errores}
 
     if dry_run:
         return {
             "ok": True,
             "modo": "DRY_RUN (sin cambios en DB)",
+            "estado_inicial": "PENDIENTE",
             "filas_listas": len(filas_validadas),
             "errores": [],
         }
 
     ahora_iso = datetime.now(timezone.utc).isoformat()
     insertados = 0
-    cerrados = 0
+    actualizados = 0
 
     with get_connection(db_path) as conn:
         for fila in filas_validadas:
             existe = conn.execute(
                 """
                 SELECT id FROM tabla_tarifaria
-                WHERE emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
+                WHERE pais = ? AND emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
                   AND nivel_subsidio = ? AND componente = ? AND vigencia_desde = ?
                 """,
                 (
-                    fila.emisor,
-                    fila.era_regulatoria,
-                    fila.clase_tarifaria,
-                    fila.nivel_subsidio,
-                    fila.componente,
-                    fila.vigencia_desde.isoformat(),
+                    fila.pais, fila.emisor, fila.era_regulatoria, fila.clase_tarifaria,
+                    fila.nivel_subsidio, fila.componente, fila.vigencia_desde.isoformat(),
                 ),
             ).fetchone()
 
@@ -192,104 +180,76 @@ def importar_csv_tarifas(
                 conn.execute(
                     """
                     UPDATE tabla_tarifaria
-                    SET valor = ?, unidad = ?, vigencia_hasta = ?, fuente_url = ?, fecha_carga = ?
+                    SET valor = ?, unidad = ?, vigencia_hasta = ?, fuente_url = ?, fecha_carga = ?,
+                        origen = ?, estado_validacion = 'PENDIENTE', referencia_documental = ?,
+                        documento_sha256 = ?, ubicacion_documental = ?, version = ?,
+                        requiere_nivel_subsidio = ?, validada_por = NULL, validada_en = NULL
                     WHERE id = ?
                     """,
                     (
-                        str(fila.valor),
-                        fila.unidad,
+                        str(fila.valor), fila.unidad,
                         fila.vigencia_hasta.isoformat() if fila.vigencia_hasta else None,
-                        fila.fuente_url,
-                        ahora_iso,
-                        existe["id"],
+                        fila.fuente_url, ahora_iso, fila.origen, fila.referencia_documental,
+                        fila.documento_sha256, fila.ubicacion_documental, fila.version,
+                        fila.requiere_nivel_subsidio, existe["id"],
                     ),
                 )
+                actualizados += 1
                 continue
 
             if cerrar_anterior:
                 dia_cierre = (fila.vigencia_desde - timedelta(days=1)).isoformat()
-                cur = conn.execute(
+                conn.execute(
                     """
                     UPDATE tabla_tarifaria
                     SET vigencia_hasta = ?
-                    WHERE emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
+                    WHERE pais = ? AND emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
                       AND nivel_subsidio = ? AND componente = ?
-                      AND vigencia_hasta IS NULL
-                      AND vigencia_desde < ?
+                      AND vigencia_hasta IS NULL AND vigencia_desde < ?
                     """,
                     (
-                        dia_cierre,
-                        fila.emisor,
-                        fila.era_regulatoria,
-                        fila.clase_tarifaria,
-                        fila.nivel_subsidio,
-                        fila.componente,
+                        dia_cierre, fila.pais, fila.emisor, fila.era_regulatoria,
+                        fila.clase_tarifaria, fila.nivel_subsidio, fila.componente,
                         fila.vigencia_desde.isoformat(),
                     ),
                 )
-                cerrados += cur.rowcount
 
             conn.execute(
                 """
                 INSERT INTO tabla_tarifaria (
                     pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio,
                     componente, valor, unidad, vigencia_desde, vigencia_hasta,
-                    fuente_url, fecha_carga
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    fuente_url, fecha_carga, origen, estado_validacion,
+                    referencia_documental, documento_sha256, ubicacion_documental,
+                    version, requiere_nivel_subsidio
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ?, ?, ?, ?)
                 """,
                 (
-                    fila.pais,
-                    fila.emisor,
-                    fila.era_regulatoria,
-                    fila.clase_tarifaria,
-                    fila.nivel_subsidio,
-                    fila.componente,
-                    str(fila.valor),
-                    fila.unidad,
+                    fila.pais, fila.emisor, fila.era_regulatoria, fila.clase_tarifaria,
+                    fila.nivel_subsidio, fila.componente, str(fila.valor), fila.unidad,
                     fila.vigencia_desde.isoformat(),
                     fila.vigencia_hasta.isoformat() if fila.vigencia_hasta else None,
-                    fila.fuente_url,
-                    ahora_iso,
+                    fila.fuente_url, ahora_iso, fila.origen, fila.referencia_documental,
+                    fila.documento_sha256, fila.ubicacion_documental, fila.version,
+                    fila.requiere_nivel_subsidio,
                 ),
             )
-            insertados += 1
-
-        archivados = archivar_historial_vencido(conn, meses_prescripcion=60)
-
-    return {
-        "ok": True,
-        "insertados": insertados,
-        "vigencias_anteriores_cerradas": cerrados,
-        "expedientes_archivados_5_anios": archivados,
-        "errores": [],
-    }
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Importador masivo de cuadros tarifarios (CSV o Excel .xlsx) a SQLite")
-    parser.add_argument("csv_file", help="Ruta al archivo CSV o Excel (.xlsx) con el cuadro tarifario")
-    parser.add_argument(
-        "--no-cerrar-anterior",
-        action="store_true",
-        help="No cerrar automáticamente la vigencia_hasta del cuadro previo",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Valida el archivo sin escribir en la base de datos",
-    )
-    args = parser.parse_args()
-
-    resultado = importar_csv_tarifas(
-        csv_path=args.csv_file,
-        cerrar_anterior=not args.no_cerrar_anterior,
-        dry_run=args.dry_run,
-    )
-
-    if not resultado["ok"]:
-        print("❌ Errores de validación detectados (no se guardó nada en DB):")
-        for err in resultado["errores"]:
-            print(f"  - {err}")
-        exit(1)
-
-    print("✅ Importación exitosa:", resultado)
+insertados += 1
+return {
+"ok": True,
+"estado_inicial": "PENDIENTE",
+"insertados": insertados,
+"actualizados_a_pendiente": actualizados,
+"errores": [],
+}
+if name == "main":
+parser = argparse.ArgumentParser(description="Importa cuadros tarifarios como PENDIENTE (requiere aprobación explícita posterior).")
+parser.add_argument("csv_file", help="Ruta al archivo CSV o Excel (.xlsx)")
+parser.add_argument("--no-cerrar-anterior", action="store_true")
+parser.add_argument("--dry-run", action="store_true")
+args = parser.parse_args()
+res = importar_csv_tarifas(args.csv_file, cerrar_anterior=not args.no_cerrar_anterior, dry_run=args.dry_run)
+if not res["ok"]:
+print("❌ Errores de validación:", res["errores"])
+exit(1)
+print("✅ Importación registrada en estado PENDIENTE:", res)
