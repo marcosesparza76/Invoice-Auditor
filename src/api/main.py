@@ -44,6 +44,7 @@ class HallazgoResponse(BaseModel):
     diferencia: str
     porcentaje_desvio: float
     detalle_calculo: str
+    evidencias: List[Dict[str, Any]] = []
 
 
 class AuditoriaResponse(BaseModel):
@@ -84,7 +85,7 @@ def obtener_metricas_operativas():
     with get_connection() as conn:
         exp_rows = conn.execute("""
             SELECT id, emisor, suministro_anon, cierre_aritmetico, confianza, estado, json_canonico_anon
-            FROM expedientes_auditoria
+            FROM expedientes_auditoria WHERE vigente = 1
         """).fetchall()
 
         hall_rows = conn.execute("""
@@ -153,6 +154,7 @@ def _clasificar_hallazgo_api(h: Dict[str, Any]) -> HallazgoResponse:
         diferencia=h["diferencia"],
         porcentaje_desvio=h["porcentaje_desvio"],
         detalle_calculo=h["detalle_calculo"],
+        evidencias=json.loads(h["evidencias_json"]) if isinstance(h.get("evidencias_json"), str) else (h.get("evidencias") or []),
     )
 
 
@@ -183,7 +185,7 @@ async def auditar_factura(archivo: UploadFile = File(...)):
 
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id FROM expedientes_auditoria WHERE sha256_archivo = ?",
+            "SELECT id FROM expedientes_auditoria WHERE sha256_archivo = ? AND vigente = 1",
             (factura.extraccion.sha256_archivo,),
         ).fetchone()
         expediente_id = row["id"] if row else 0
@@ -209,7 +211,7 @@ def obtener_expediente(
                 raise HTTPException(status_code=403, detail="Acceso por ID numérico requiere X-Admin-Token.")
             row = conn.execute("SELECT * FROM expedientes_auditoria WHERE id = ?", (int(identificador),)).fetchone()
         else:
-            row = conn.execute("SELECT * FROM expedientes_auditoria WHERE sha256_archivo = ?", (identificador.lower().strip(),)).fetchone()
+            row = conn.execute("SELECT * FROM expedientes_auditoria WHERE sha256_archivo = ? AND vigente = 1", (identificador.lower().strip(),)).fetchone()
 
         if not row:
             raise HTTPException(status_code=404, detail="Expediente no encontrado.")
@@ -244,7 +246,7 @@ def resumen_patrimonial_suministro(suministro_anon: str):
         expedientes = conn.execute("""
             SELECT id, emisor, numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
             FROM expedientes_auditoria
-            WHERE suministro_anon = ?
+            WHERE suministro_anon = ? AND vigente = 1
             ORDER BY periodo_desde ASC
             LIMIT 60
         """, (suministro_anon,)).fetchall()

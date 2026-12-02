@@ -57,7 +57,8 @@ def _aplicar_regla(texto: str, regla: Dict[str, Any]) -> Any:
 def procesar_factura(
     file_path: str,
     adapters_dir: str = "adapters",
-    persistir_db: bool = True
+    persistir_db: bool = True,
+    reprocesar: bool = False,
 ) -> Tuple[FacturaCanonica, List[Dict[str, Any]]]:
     """
     Ejecuta las 6 capas del pipeline:
@@ -67,10 +68,10 @@ def procesar_factura(
     init_db()
     texto, sha256, legibilidad, metodo_ingesta = ingestar_documento(file_path)
 
-    if persistir_db:
+    if persistir_db and not reprocesar:
         with get_connection() as conn:
             row = conn.execute(
-                "SELECT id, json_canonico_anon FROM expedientes_auditoria WHERE sha256_archivo = ?",
+                "SELECT id, json_canonico_anon FROM expedientes_auditoria WHERE sha256_archivo = ? AND vigente = 1 ORDER BY revision_num DESC LIMIT 1",
                 (sha256,)
             ).fetchone()
             if row:
@@ -186,36 +187,48 @@ def procesar_factura(
     factura.extraccion.motivo_estado = motivo_estado
 
     if persistir_db:
+        import json as _json
         with get_connection() as conn:
+            prev_row = conn.execute(
+                "SELECT id, revision_num FROM expedientes_auditoria WHERE sha256_archivo = ? AND vigente = 1 ORDER BY revision_num DESC LIMIT 1",
+                (sha256,)
+            ).fetchone()
+            rev_num = (int(prev_row["revision_num"]) + 1) if prev_row else 1
+            prev_id = int(prev_row["id"]) if prev_row else None
+            if prev_row:
+                conn.execute("UPDATE expedientes_auditoria SET vigente = 0 WHERE sha256_archivo = ?", (sha256,))
+
             cur = conn.execute("""
                 INSERT INTO expedientes_auditoria (
                     sha256_archivo, suministro_anon, emisor, numero_factura,
                     era_regulatoria, periodo_desde, periodo_hasta, adaptador_version,
                     cierre_aritmetico, delta_aritmetico, confianza, estado,
-                    json_canonico_anon, fecha_proceso
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    json_canonico_anon, fecha_proceso, revision_num, vigente, expediente_previo_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
             """, (
                 sha256, suministro_anon, factura.emisor.nombre, num_factura,
                 factura.era_regulatoria, factura.periodo.desde.isoformat(),
                 factura.periodo.hasta.isoformat(), f"{adp['id']}@{adp['version']}",
                 1 if cierre_ok else 0, str(delta), score, estado,
-                factura.model_dump_json(), datetime.now(timezone.utc).isoformat()
+                factura.model_dump_json(), datetime.now(timezone.utc).isoformat(),
+                rev_num, prev_id
             ))
             expediente_id = cur.lastrowid
             for h in hallazgos:
                 conn.execute("""
                     INSERT INTO hallazgos_normativos (
                         expediente_id, codigo_hallazgo, tipo_resultado,
-                        entra_subtotal_reclamable, evidencia_aplicada,
+                        entra_subtotal_reclamable, evidencia_aplicada, evidencias_json,
                         componente, importe_facturado,
                         importe_esperado, diferencia, porcentaje_desvio, detalle_calculo
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     expediente_id,
                     h.get("codigo_hallazgo", "H-004"),
                     h.get("tipo_resultado", "INDICIO_PENDIENTE"),
                     1 if h.get("entra_subtotal_reclamable") else 0,
                     h.get("evidencia_aplicada", ""),
+                    _json.dumps(h.get("evidencias", []), ensure_ascii=False),
                     h["componente"],
                     h["importe_facturado"],
                     h["importe_esperado"],
