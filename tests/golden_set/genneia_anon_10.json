@@ -1,0 +1,28 @@
+{
+  "archivo": "genneia_anon_10.pdf",
+  "validado_por_humano": true,
+  "adaptador": "ar-genneia-mater-2025",
+  "emisor": "GENNEIA S.A.",
+  "moneda": "USD",
+  "era_regulatoria": "ar-mater-renovable",
+  "numero_factura": "00015-00011253",
+  "clase": "MWH",
+  "periodo_desde": "2025-01-01",
+  "periodo_hasta": "2025-01-31",
+  "consumo_facturado_kwh": 544008,
+  "total": "41436.52",
+  "componentes": [
+    {
+      "concepto": "energia_activa",
+      "importe": "32096.47"
+    },
+    {
+      "concepto": "impuesto_iva",
+      "importe": "8666.03"
+    },
+    {
+      "concepto": "percepcion_iibb",
+      "importe": "674.02"
+    }
+  ]
+}

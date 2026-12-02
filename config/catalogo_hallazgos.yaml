@@ -1,0 +1,90 @@
+﻿hallazgos:
+  - codigo: "H-001"
+    nombre: "Cargo ajeno al suministro"
+    tipo_resultado: "INDICIO_PENDIENTE"
+    entra_subtotal_reclamable: false
+    severidad: "ALTA"
+    descripcion: "Cobro de seguros, asistencias, mantenimientos o servicios municipales incluidos en la factura eléctrica (pasa a cobro indebido si se acredita falta de consentimiento o habilitación)."
+    evidencia_minima: "Condiciones contractuales, norma aplicable, consentimiento o comprobante de alta."
+    estado_implementacion: "DISENADO"
+
+  - codigo: "H-002"
+    nombre: "Potencia contratada sobredimensionada"
+    tipo_resultado: "GASTO_EVITABLE"
+    entra_subtotal_reclamable: false
+    severidad: "MEDIA"
+    descripcion: "Potencia o capacidad contratada muy superior a la demanda máxima registrada."
+    evidencia_minima: "Demanda máxima de los últimos 12 meses, condiciones contractuales, restricciones técnicas."
+    estado_implementacion: "DISENADO"
+
+  - codigo: "H-003"
+    nombre: "Cargo o período duplicado"
+    tipo_resultado: "COBRO_INDEBIDO"
+    entra_subtotal_reclamable: true
+    severidad: "ALTA"
+    descripcion: "Solapamiento de periodo_desde/periodo_hasta en el mismo SUM_ o duplicación de cargos."
+    evidencia_minima: "Serie documental del mismo suministro y trazabilidad cargo a cargo."
+    estado_implementacion: "DISENADO"
+
+  - codigo: "H-004"
+    nombre: "Tarifa o categoría incorrecta"
+    tipo_resultado: "COBRO_INDEBIDO"
+    entra_subtotal_reclamable: true
+    severidad: "CRITICA"
+    descripcion: "Precio unitario o escalón distinto al vigente en el período."
+    evidencia_minima: "Cuadro tarifario independiente, clase, nivel de subsidio y vigencia por tramo."
+    estado_implementacion: "PARCIAL"
+
+  - codigo: "H-005"
+    nombre: "Lectura estimada reiterada"
+    tipo_resultado: "INDICIO_PENDIENTE"
+    entra_subtotal_reclamable: false
+    severidad: "MEDIA"
+    descripcion: "Dos o más ciclos consecutivos facturados por estimación sin lectura real (diferencia tras regularización)."
+    evidencia_minima: "Lecturas reales, tipo de lectura por ciclo y reconciliación de consumo."
+    estado_implementacion: "DISENADO"
+
+  - codigo: "H-006"
+    nombre: "Prorrateo excesivo"
+    tipo_resultado: "COBRO_INDEBIDO"
+    entra_subtotal_reclamable: true
+    severidad: "ALTA"
+    descripcion: "Días facturados distintos a los reales, o cuadro nuevo aplicado sobre días anteriores a su vigencia."
+    evidencia_minima: "Convención de días del régimen y fórmula explícita."
+    estado_implementacion: "PARCIAL"
+
+  - codigo: "H-007"
+    nombre: "Penalidad por factor de potencia / energía reactiva"
+    tipo_resultado: "GASTO_EVITABLE"
+    entra_subtotal_reclamable: false
+    severidad: "MEDIA"
+    descripcion: "Recargo por exceso de energía reactiva o bajo coseno fi (gasto evitable, o cobro indebido solo si la penalidad está mal aplicada)."
+    evidencia_minima: "Umbral y fórmula locales, mediciones y evaluación técnica de compensación."
+    estado_implementacion: "PARCIAL"
+
+  - codigo: "H-008"
+    nombre: "Base imponible incorrecta"
+    tipo_resultado: "COBRO_INDEBIDO"
+    entra_subtotal_reclamable: true
+    severidad: "ALTA"
+    descripcion: "IVA o tasas aplicados sobre conceptos exentos o mal alcanzados."
+    evidencia_minima: "Regla fiscal por jurisdicción y condición del usuario."
+    estado_implementacion: "DISENADO"
+
+  - codigo: "H-009"
+    nombre: "Crédito o refacturación reconocida y no acreditada"
+    tipo_resultado: "COBRO_INDEBIDO"
+    entra_subtotal_reclamable: true
+    severidad: "ALTA"
+    descripcion: "Nota de crédito o ajuste emitido y su ausencia en la cuenta siguiente."
+    evidencia_minima: "Nota de crédito o ajuste emitido y comprobante del ciclo posterior."
+    estado_implementacion: "PROPUESTO"
+
+  - codigo: "H-010"
+    nombre: "Consumo facturado inconsistente con las lecturas"
+    tipo_resultado: "INDICIO_PENDIENTE"
+    entra_subtotal_reclamable: false
+    severidad: "ALTA"
+    descripcion: "Inconsistencia interna entre lectura_anterior, lectura_actual y consumo_facturado_kwh del mismo ciclo."
+    evidencia_minima: "Lectura anterior, lectura actual, multiplicador y consumo facturado del mismo ciclo."
+    estado_implementacion: "PROPUESTO"

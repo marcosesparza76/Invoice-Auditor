@@ -1,0 +1,44 @@
+{
+  "archivo": "edenor_anon_05.pdf",
+  "validado_por_humano": true,
+  "adaptador": "ar-edenor-t1-2026",
+  "emisor": "Empresa Distribuidora y Comercializadora Norte S. A.",
+  "moneda": "ARS",
+  "era_regulatoria": "ar-decreto943-2026",
+  "numero_factura": "0027-49525628",
+  "clase": "T1-R3",
+  "periodo_desde": "2026-07-08",
+  "periodo_hasta": "2026-08-07",
+  "consumo_facturado_kwh": 464,
+  "total": "123790.25",
+  "componentes": [
+    {
+      "concepto": "cargo_fijo",
+      "importe": "11833.94"
+    },
+    {
+      "concepto": "energia_activa",
+      "importe": "77866.35"
+    },
+    {
+      "concepto": "impuesto_iva",
+      "importe": "18837.06"
+    },
+    {
+      "concepto": "contribucion_municipal",
+      "importe": "5762.35"
+    },
+    {
+      "concepto": "contribucion_provincial",
+      "importe": "0.90"
+    },
+    {
+      "concepto": "impuesto_ley_7290",
+      "importe": "3588.01"
+    },
+    {
+      "concepto": "tasa_alumbrado_publico",
+      "importe": "5901.64"
+    }
+  ]
+}

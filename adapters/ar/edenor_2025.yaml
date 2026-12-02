@@ -1,0 +1,137 @@
+id: ar-edenor-t1-2025
+version: "2025.1"
+pais: AR
+era_regulatoria: "ar-segmentacion-2022"
+moneda: ARS
+
+emisor:
+  nombre: "Empresa Distribuidora y Comercializadora Norte S. A."
+  cuit: "30-65511620-2"
+  tipo: distribuidora
+  match_texto: ["Liquidación de Servicio Público N°", "DECRETO PEN 332/22"]
+  match_id: 'Cuenta[\s\S]*?(\d[\d\s]{8,13}\d)'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'Liquidación de Servicio Público N°\s*(\d{4}-\d{8})'
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'Emisión\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'Hasta el\s*(\d{2}/\d{2}/\d{4})\s*TOTAL A PAGAR'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'Cuenta[\s\S]*?(\d[\d\s]{8,13}\d)'
+    transformar: limpiar_espacios
+    confianza: 0.99
+
+  medidor:
+    metodo: regex
+    patron: 'Med\.\s*Nro\.:[\s\S]*?(\d{7,10})'
+    confianza: 0.95
+
+  clase_tarifaria:
+    metodo: regex
+    patron: 'TARIFA:\s*(T1-[RG]\d?)'
+    confianza: 0.98
+
+  periodo:
+    metodo: regex
+    patron: 'Período de consumo:\s*(\d{2}/\d{2}/\d{4})\s*AL\s*(\d{2}/\d{2}/\d{4})'
+    transformar: rango_fechas_dmy
+    confianza: 0.98
+
+  lectura_anterior:
+    metodo: regex
+    patron: 'Lectura anterior(?:\s*\([^)]+\))?\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  lectura_actual:
+    metodo: regex
+    patron: 'Lectura actual(?:\s*\([^)]+\))?\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  consumo_bimestral_kwh:
+    metodo: regex
+    patron: 'Total Consumo\s*(\d+)\s*kWh'
+    transformar: entero
+    confianza: 0.98
+
+  consumo_facturado_kwh:
+    metodo: regex
+    patron: 'Días comprendidos:\s*\d+\s*de\s*\d+\s*equiv a\s*(\d+)\s*kWh'
+    transformar: entero
+    confianza: 0.95
+
+  componentes:
+    - concepto_canonico: cargo_fijo
+      patron: '1\s*-\s*Cargo fijo\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: energia_activa
+      patron: '2\s*-\s*Cargo variable\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: impuesto_iva
+      patron: 'Impuesto al Valor Agregado\s*[\d,]+\s*%\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: contribucion_municipal
+      patron: 'Contribución Municipal[\s\S]{0,80}?[\d,]+\s*%\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: contribucion_provincial
+      patron: 'Contribución Provincial[\s\S]{0,80}?[\d,]+\s*%\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: impuesto_ley_7290
+      patron: 'Decreto-Ley 7\.290/67[\s\S]{0,80}?[\d,]+\s*%\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: tasa_alumbrado_publico
+      patron: 'Tasa municipal por alumbrado público(?:\s*\(\d+\))?\s*\$\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+
+  totales:
+    subtotal_energia:
+      patron: 'Conceptos Eléctricos\s*\$\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    subtotal_impuestos:
+      patron: 'Impuestos y Contribuciones(?:\s*\(\d+\))?\s*\$\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    total:
+      patron: 'Total a pagar\s*\$\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+
+extra:
+  nivel_subsidio:
+    patron: 'DECRETO PEN 332/22\s*-\s*(NIVEL\s*\d)'
+    confianza: 0.98
+  subsidio_estado_ars:
+    patron: 'SUBSIDIO DEL ESTADO NACIONAL:\s*\$\s*([\d\.]+,\d{2})'
+    transformar: moneda_ar
+    opcional: true
+    confianza: 0.95
+  coseno_fi:
+    patron: 'Coseno fi:\s*([\d,]+)'
+    transformar: decimal_ar
+    opcional: true
+    confianza: 0.90

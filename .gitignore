@@ -1,0 +1,15 @@
+﻿.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/raw/
+data/incoming_campaign/
+data/db/*.sqlite
+data/processed/*.pdf
+data/processed/*.log
+.env
+
+detalles de codigo.txt
+readme anterior.txt
+data/*
+!data/templates/

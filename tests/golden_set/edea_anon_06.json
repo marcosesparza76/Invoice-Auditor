@@ -1,0 +1,72 @@
+{
+  "archivo": "edea_anon_06.pdf",
+  "validado_por_humano": true,
+  "adaptador": "ar-edea-t1-2026",
+  "emisor": "EDEA S.A.",
+  "moneda": "ARS",
+  "era_regulatoria": "ar-decreto943-2026",
+  "numero_factura": "23486387",
+  "clase": "T1RE",
+  "periodo_desde": "2026-03-05",
+  "periodo_hasta": "2026-05-06",
+  "consumo_facturado_kwh": 317,
+  "total": "88748.61",
+  "componentes": [
+    {
+      "concepto": "cargo_fijo",
+      "importe": "13014.59"
+    },
+    {
+      "concepto": "energia_activa",
+      "importe": "35976.35"
+    },
+    {
+      "concepto": "energia_reactiva",
+      "importe": "1953.41"
+    },
+    {
+      "concepto": "cargo_transporte",
+      "importe": "1907.81"
+    },
+    {
+      "concepto": "impuesto_iva",
+      "importe": "11124.74"
+    },
+    {
+      "concepto": "tasa_alumbrado_publico",
+      "importe": "16604.87"
+    },
+    {
+      "concepto": "contribucion_provincial",
+      "importe": "0.53"
+    },
+    {
+      "concepto": "contribucion_municipal",
+      "importe": "3178.50"
+    },
+    {
+      "concepto": "fondo_compensador",
+      "importe": "2906.87"
+    },
+    {
+      "concepto": "impuesto_ley_7290",
+      "importe": "2114.09"
+    },
+    {
+      "concepto": "impuesto_ley_9038",
+      "importe": "0.00"
+    },
+    {
+      "concepto": "interes_mora",
+      "importe": "122.77"
+    },
+    {
+      "concepto": "interes_mora",
+      "importe": "12.28"
+    },
+    {
+      "concepto": "deposito_anticipado",
+      "importe": "-168.20"
+    }
+  ]
+}

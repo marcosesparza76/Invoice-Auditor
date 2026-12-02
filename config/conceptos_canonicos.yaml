@@ -1,0 +1,67 @@
+﻿conceptos:
+  - codigo: cargo_fijo
+    categoria: energia
+    descripcion: "Cargo fijo mensual o diario por disponibilidad de red"
+  - codigo: energia_activa
+    categoria: energia
+    descripcion: "Cargo variable por consumo de energía activa (kWh o MWh)"
+  - codigo: energia_reactiva
+    categoria: energia
+    descripcion: "Penalidad o recargo por exceso de energía reactiva / bajo factor de potencia"
+  - codigo: cargo_transporte
+    categoria: energia
+    descripcion: "Costo de transporte, peaje de red o TUSD"
+  - codigo: potencia_contratada
+    categoria: energia
+    descripcion: "Cargo por capacidad o potencia contratada"
+  - codigo: impuesto_iva
+    categoria: impuesto
+    descripcion: "Impuesto al Valor Agregado (21%, 27%, 10%)"
+  - codigo: tasa_alumbrado_publico
+    categoria: tasa_local
+    descripcion: "Tasa municipal de alumbrado público (ej. Ley 10.740 PBA, C.A.P. Rosario)"
+  - codigo: contribucion_municipal
+    categoria: tasa_local
+    descripcion: "Contribución municipal sobre facturación eléctrica (ej. Ord. Mun. 1592/62 y 1618/62 Rosario)"
+  - codigo: contribucion_provincial
+    categoria: impuesto
+    descripcion: "Contribución provincial sobre facturación eléctrica"
+  - codigo: fondo_compensador
+    categoria: impuesto
+    descripcion: "Fondo provincial compensador de tarifas (ej. Ley 11.769)"
+  - codigo: impuesto_ley_7290
+    categoria: impuesto
+    descripcion: "Impuesto provincial Ley 7.290/67 (PBA)"
+  - codigo: impuesto_ley_9038
+    categoria: impuesto
+    descripcion: "Impuesto provincial Ley 9.038 (PBA)"
+  - codigo: impuesto_ley_6604
+    categoria: impuesto
+    descripcion: "Fondo Electrificación Rural Ley Provincial N° 6.604 (Santa Fe)"
+  - codigo: impuesto_ley_7797
+    categoria: impuesto
+    descripcion: "Impuesto provincial Ley N° 7.797 (Santa Fe)"
+  - codigo: ley_12692_renovables
+    categoria: impuesto
+    descripcion: "Cargo Ley Provincial N° 12.692 Energías Renovables (Santa Fe)"
+  - codigo: percepcion_iibb
+    categoria: impuesto
+    descripcion: "Percepciones provinciales de Ingresos Brutos (CABA, PBA, Santa Fe, etc.)"
+  - codigo: interes_mora
+    categoria: financiero
+    descripcion: "Intereses resarcitorios o punitorios por mora (Juros Morat?rios)"
+  - codigo: multa_mora
+    categoria: financiero
+    descripcion: "Multa por atraso en el pago (tope 2% REN ANEEL 1.000/2021)"
+  - codigo: deposito_anticipado
+    categoria: ajuste
+    descripcion: "Acreditación o devolución de depósitos anticipados"
+  - codigo: bonificacion_ajuste
+    categoria: ajuste
+    descripcion: "Bonificaciones regulatorias, notas de crédito o ajustes por redondeo"
+  - codigo: servicio_agua_otros
+    categoria: ajeno_energia
+    descripcion: "Servicios de agua corriente, cloacas o fondos municipales ajenos al suministro eléctrico"
+  - codigo: cargo_no_regulado
+    categoria: irregular
+    descripcion: "Seguros, asistencias o servicios ajenos al suministro eléctrico sin consentimiento"

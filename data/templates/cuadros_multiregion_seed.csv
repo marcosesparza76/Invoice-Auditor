@@ -1,0 +1,23 @@
+pais,emisor,era_regulatoria,clase_tarifaria,nivel_subsidio,componente,valor,unidad,vigencia_desde,vigencia_hasta,fuente_url
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-segmentacion-2022,T1-R,NIVEL 1,cargo_fijo,2455.34,mes,2025-01-01,2025-03-31,https://argentina.gob.ar
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-segmentacion-2022,T1-R,NIVEL 1,energia_activa,98.4500,kWh,2025-01-01,2025-03-31,https://argentina.gob.ar
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-decreto943-2026,T1-R,SIN SUBSIDIO,cargo_fijo,3890.15,mes,2026-01-01,,https://argentina.gob.ar
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-decreto943-2026,T1-R,SIN SUBSIDIO,energia_activa,128.9000,kWh,2026-01-01,,https://argentina.gob.ar
+AR,Edesur S.A.,ar-decreto943-2026,T1-R,SIN SUBSIDIO,cargo_fijo,3850.00,mes,2026-01-01,,https://argentina.gob.ar
+AR,Edesur S.A.,ar-decreto943-2026,T1-R,SIN SUBSIDIO,energia_activa,127.5000,kWh,2026-01-01,,https://argentina.gob.ar
+AR,EDEA S.A.,ar-decreto943-2026,T1RE,N1/NO SEF,cargo_fijo,4120.80,mes,2026-01-01,,https://gba.gov.ar
+AR,EDEA S.A.,ar-decreto943-2026,T1RE,N1/NO SEF,energia_activa,142.3500,kWh,2026-01-01,,https://gba.gov.ar
+AR,EDELAP S.A.,ar-decreto943-2026,T1R,N1/NO SEF,cargo_fijo,3980.00,mes,2026-01-01,,https://gba.gov.ar
+AR,EDELAP S.A.,ar-decreto943-2026,T1R,N1/NO SEF,energia_activa,139.2000,kWh,2026-01-01,,https://gba.gov.ar
+AR,EPEC (Córdoba),ar-decreto943-2026,T1-R,N1,cargo_fijo,4350.00,mes,2026-01-01,,https://cba.gov.ar
+AR,EPEC (Córdoba),ar-decreto943-2026,T1-R,N1,energia_activa,154.8000,kWh,2026-01-01,,https://cba.gov.ar
+AR,EPE Santa Fe,ar-decreto943-2026,T1-R,N1,cargo_fijo,4210.00,mes,2026-01-01,,https://santafe.gov.ar
+AR,EPE Santa Fe,ar-decreto943-2026,T1-R,N1,energia_activa,149.6000,kWh,2026-01-01,,https://santafe.gov.ar
+BR,Enel Distribuição São Paulo,br-ren1000-2021,B1-Residencial,Convencional,energia_activa,0.6560,kWh,2026-01-01,,https://www.gov.br
+BR,Enel Distribuição São Paulo,br-ren1000-2021,B1-Residencial,Convencional,cargo_transporte,0.3420,kWh,2026-01-01,,https://www.gov.br
+BR,CPFL Paulista,br-ren1000-2021,B1-Residencial,Convencional,energia_activa,0.6410,kWh,2026-01-01,,https://www.gov.br
+BR,Cemig Distribuição,br-ren1000-2021,B1-Residencial,Convencional,energia_activa,0.6890,kWh,2026-01-01,,https://www.gov.br
+ES,Iberdrola Clientes / i-DE,es-20td-2021,2.0TD,P1-Punta,cargo_transporte,0.0812,kWh,2026-01-01,,https://cnmc.es
+ES,Iberdrola Clientes / i-DE,es-20td-2021,2.0TD,P2-Llano,cargo_transporte,0.0285,kWh,2026-01-01,,https://cnmc.es
+ES,Iberdrola Clientes / i-DE,es-20td-2021,2.0TD,P3-Valle,cargo_transporte,0.0041,kWh,2026-01-01,,https://cnmc.es
+ES,Endesa Energía / e-distribución,es-20td-2021,2.0TD,P1-Punta,cargo_transporte,0.0812,kWh,2026-01-01,,https://cnmc.es

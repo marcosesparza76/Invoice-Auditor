@@ -1,0 +1,123 @@
+﻿id: br-enel-rj-b1-2026
+version: "2026.1"
+pais: BR
+era_regulatoria: "br-ren1000-2021"
+moneda: BRL
+
+emisor:
+  nombre: "AMPLA ENERGIA E SERVIÇOS S. A."
+  cuit: "33.050.071/0001-58"
+  tipo: distribuidora
+  match_texto: ["AMPLA ENERGIA E SERVI", "33.050.071/0001-58"]
+  match_id: 'UC\s*(\d{7,12})'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'NOTA FISCAL\s*N[°º]?\s*(\d{6,12})'
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'DATA DE EMISSAO\.?\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'Vencimento[\s\S]{0,60}?(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'UC\s*(\d{7,12})'
+    transformar: limpiar_espacios
+    confianza: 0.99
+
+  medidor:
+    metodo: regex
+    patron: 'Medidor\s*([A-Z0-9-]{6,16})'
+    opcional: true
+    confianza: 0.95
+
+  clase_tarifaria:
+    metodo: regex
+    patron: 'Sua unidade\s*(B\d\s*RESIDENCIAL|B\d)'
+    confianza: 0.96
+
+  periodo:
+    metodo: regex
+    patron: 'Anterior\s+Atual[\s\S]{0,30}?(\d{2}/\d{2}/\d{4})\s+(\d{2}/\d{2}/\d{4})'
+    transformar: rango_fechas_dmy
+    confianza: 0.97
+
+  lectura_anterior:
+    metodo: regex
+    patron: 'Leitura[\s\S]{0,30}?(\d{3,8})\s+\d{3,8}'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  lectura_actual:
+    metodo: regex
+    patron: 'Leitura[\s\S]{0,30}?\d{3,8}\s+(\d{3,8})'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  consumo_facturado_kwh:
+    metodo: regex
+    patron: 'Seu consumo foi de\s*(\d+)\s*kWh'
+    transformar: entero
+    confianza: 0.98
+
+  componentes:
+    - concepto_canonico: energia_activa
+      patron: 'Energia Ativa Fornecida TE[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: cargo_transporte
+      patron: 'Energia Ativa Fornecida TUSD[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: tasa_alumbrado_publico
+      patron: 'Ilum P[uú]b Pref Munic[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.97
+    - concepto_canonico: interes_mora
+      patron: 'Juros Morat[oó]rios[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: multa_mora
+      patron: 'Multa[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+
+  totales:
+    subtotal_energia:
+      patron: 'TOTAL FATURAMENTO:\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    subtotal_impuestos:
+      patron: 'ICMS\s+[\d\.]+,\d{2}\s+[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    total:
+      patron: 'Total a pagar[\s\S]{0,40}?R\$\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+
+extra:
+  bandeira_tarifaria:
+    patron: 'Bandeira\s+(verde|amarela|vermelha[^\s]*)'
+    opcional: true
+    confianza: 0.95
+  chave_nf3e:
+    patron: 'chave de acesso\s*([\d\s]{44,55})'
+    opcional: true
+    confianza: 0.98

@@ -1,0 +1,146 @@
+id: ar-calp-t1-2026
+version: "2026.1"
+pais: AR
+era_regulatoria: "ar-decreto943-2026"
+moneda: ARS
+
+emisor:
+  nombre: "Cooperativa de Agua y Luz de Pinamar Ltda."
+  cuit: "30-54572931-4"
+  tipo: cooperativa
+  match_texto: ["Cooperativa de Agua y Luz de Pinamar", "30-54572931-4"]
+  match_id: 'Servicio n°\s*(\d+)'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'Liquidación de Servicios Públicos[\s\S]{0,60}?N°\s*(\d{4}-\d{8})'
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'Fecha de Factura\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'VENCIMIENTO\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'Servicio n°\s*(\d+)'
+    transformar: limpiar_espacios
+    confianza: 0.99
+
+  medidor:
+    metodo: regex
+    patron: 'Medidor Actual de LUZ N°:\s*(\d+)'
+    opcional: true
+    confianza: 0.95
+
+  clase_tarifaria:
+    metodo: regex
+    patron: 'Tarifa Eléctrica:\s*(T1[A-Z0-9]+)'
+    confianza: 0.98
+
+  periodo:
+    metodo: regex
+    patron: 'Desde el\s*(\d{2}/\d{2}/\d{4})\s*Estado:\s*\d+\s*Hasta el\s*(\d{2}/\d{2}/\d{4})'
+    transformar: rango_fechas_dmy
+    confianza: 0.96
+
+  lectura_anterior:
+    metodo: regex
+    patron: 'Desde el\s*\d{2}/\d{2}/\d{4}\s*Estado:\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  lectura_actual:
+    metodo: regex
+    patron: 'Hasta el\s*\d{2}/\d{2}/\d{4}\s*Estado:\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  consumo_facturado_kwh:
+    metodo: regex
+    patron: '\*Cargo VARIABLE\s*(\d+)\s*Kwh'
+    transformar: entero
+    confianza: 0.98
+
+  componentes:
+    - concepto_canonico: cargo_fijo
+      patron: '\*Cargo FIJO[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: energia_activa
+      patron: '\*Cargo VARIABLE\s*\d+\s*Kwh\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: cargo_transporte
+      patron: '\*C\.T\.T\.Art\.50[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: impuesto_ley_7290
+      patron: 'Ley 7290 Fondo Espec\.Desarrollo[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: contribucion_municipal
+      patron: 'Ley 11769 Art\.75[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: fondo_compensador
+      patron: 'Ley 11769 Fondo Provinc\.de Comp[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: contribucion_provincial
+      patron: 'Ley 11769 Art\.74[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: servicio_agua_otros
+      patron: '\*Mantenim\.Red Agua Cte\.Com\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.96
+    - concepto_canonico: servicio_agua_otros
+      patron: 'Fdo\.Sustentabilidad e Infraest\.\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.96
+    - concepto_canonico: bonificacion_ajuste
+      patron: 'Redondeo\s*([-\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: impuesto_iva
+      patron: 'Total Impuesto al Valor Agregado de esta factura\(\*\)\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+
+  totales:
+    subtotal_energia:
+      patron: 'Importe Energía Eléctrica \(IVA incluido\)\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    subtotal_impuestos:
+      patron: 'Total Impuesto al Valor Agregado de esta factura\(\*\)\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    total:
+      patron: 'TOTAL A PAGAR[\s\S]{0,60}?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+
+extra:
+  nivel_subsidio:
+    patron: 'Tarifa Eléctrica:[^\n]*?-\s*([^\n]+?)\s*-\s*Bonif\.'
+    opcional: true
+    confianza: 0.92
+  cuadro_tarifario_ref:
+    patron: 'Ver cuadro Tarifario en:\s*(https?://[^\s]+)'
+    opcional: true
+    confianza: 0.95

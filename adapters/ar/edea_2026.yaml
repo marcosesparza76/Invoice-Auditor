@@ -1,0 +1,157 @@
+id: ar-edea-t1-2026
+version: "2026.1"
+pais: AR
+era_regulatoria: "ar-decreto943-2026"
+moneda: ARS
+
+emisor:
+  nombre: "EDEA S.A."
+  cuit: "30-68997751-7"
+  tipo: distribuidora
+  match_texto: ["EDEA S.A.", "edeaweb.com.ar"]
+  match_id: 'CUENTA N°:[\s\S]*?(\d+\s*-\s*\d+)'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'NUMERO:\s*(\d+)'
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'FECHA DE EMISION:\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'FECHA VENCIMIENTO:\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'CUENTA N°:[\s\S]*?(\d+\s*-\s*\d+)'
+    transformar: limpiar_espacios
+    confianza: 0.99
+
+  medidor:
+    metodo: regex
+    patron: 'Medidor N°[\s\S]*?(\d{8,12})'
+    confianza: 0.95
+
+  clase_tarifaria:
+    metodo: regex
+    patron: 'Tarifa:\s*(T1[A-Z0-9]+)'
+    confianza: 0.98
+
+  periodo:
+    metodo: regex
+    patron: 'CONSUMOS ENTRE:\s*(\d{2}/\d{2}/\d{4})\s*Y\s*(\d{2}/\d{2}/\d{4})'
+    transformar: rango_fechas_dmy
+    confianza: 0.98
+
+  lectura_anterior:
+    metodo: regex
+    patron: 'Estado anterior al \d{2}/\d{2}/\d{4}:\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  lectura_actual:
+    metodo: regex
+    patron: 'Estado actual al \d{2}/\d{2}/\d{4}:\s*(\d+)'
+    transformar: entero
+    opcional: true
+    confianza: 0.95
+
+  consumo_bimestral_kwh:
+    metodo: regex
+    patron: 'Total a Facturar:\s*(\d+)'
+    transformar: entero
+    confianza: 0.98
+
+  componentes:
+    - concepto_canonico: cargo_fijo
+      patron: 'CARGO FIJO RESID\.ESTAC\.\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: energia_activa
+      patron: 'TARIFA RES\.EST\.VAR\.\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: energia_reactiva
+      patron: 'EXCESO ENERGIA REACTIVA\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: cargo_transporte
+      patron: 'CTT\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: impuesto_iva
+      patron: 'IVA CONSUMIDOR FINAL\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: tasa_alumbrado_publico
+      patron: 'LEY 10740\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: contribucion_provincial
+      patron: 'LEY 11769 ART 74\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: contribucion_municipal
+      patron: 'LEY 11769 ART 75\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: fondo_compensador
+      patron: 'LEY 11769 FDO\. COMP\.\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: impuesto_ley_7290
+      patron: 'LEY PROV\. 7290\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.96
+    - concepto_canonico: impuesto_ley_9038
+      patron: 'LEY PROV\. 9038\s*%\s*[\d,]+\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: interes_mora
+      patron: 'MORA POR FACT\. VENCIDAS\s+([-\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: interes_mora
+      patron: 'MORA LEY 7290\s+([-\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+    - concepto_canonico: deposito_anticipado
+      patron: 'DEPOSITOS ANTICIPADOS\s+([-\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.95
+
+  totales:
+    subtotal_energia:
+      patron: '\*\s*SUBTOTAL COSTO ENERGIA\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    subtotal_impuestos:
+      patron: '\*\s*SUBTOTAL IMPUESTOS\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    total:
+      patron: 'TOTAL A PAGAR:\s*\$\**([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+
+extra:
+  nivel_subsidio:
+    patron: 'SEGMENTACION\s*([A-Z0-9/ ]+?)-Subsidio'
+    confianza: 0.96
+  cuadro_tarifario_ref:
+    patron: 'cuadro tarifario\s*(Res\.\s*MyP\s*\d+/\d+)'
+    confianza: 0.95

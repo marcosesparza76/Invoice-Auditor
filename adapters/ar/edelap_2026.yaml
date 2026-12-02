@@ -1,0 +1,96 @@
+﻿id: ar-edelap-t1-2026
+version: "2026.1"
+pais: AR
+era_regulatoria: "ar-decreto943-2026"
+moneda: ARS
+
+emisor:
+  nombre: "Empresa Distribuidora La Plata S.A."
+  cuit: "30-65511620-2"
+  tipo: distribuidora
+  match_texto: ["EMPRESA DISTRIBUIDORA LA PLATA", "EDELAP"]
+  match_id: 'NIS:?\s*(\d{7,12})'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'Factura\s*N°:?\s*(\d{4,5}-\d{8})'
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'Emisión:?\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'Vencimiento:?\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'NIS:?\s*(\d{7,12})'
+    transformar: limpiar_espacios
+    confianza: 0.99
+
+  clase_tarifaria:
+    metodo: regex
+    patron: 'Tarifa:?\s*(T1[A-Z0-9]+)'
+    confianza: 0.98
+
+  periodo:
+    metodo: regex
+    patron: 'Período:?\s*(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})'
+    transformar: rango_fechas_dmy
+    confianza: 0.98
+
+  consumo_facturado_kwh:
+    metodo: regex
+    patron: 'Consumo:?\s*(\d+)\s*kWh'
+    transformar: entero
+    confianza: 0.98
+
+  componentes:
+    - concepto_canonico: cargo_fijo
+      patron: 'Cargo Fijo[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: energia_activa
+      patron: 'Cargo Variable[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: impuesto_iva
+      patron: 'I\.?V\.?A\.?[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    - concepto_canonico: impuesto_ley_7290
+      patron: 'Ley\s*7\.?290[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.97
+    - concepto_canonico: impuesto_ley_9038
+      patron: 'Ley\s*9\.?038[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.97
+    - concepto_canonico: tasa_alumbrado_publico
+      patron: 'Alumbrado Público[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.97
+
+  totales:
+    subtotal_energia:
+      patron: 'Subtotal Energía[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    subtotal_impuestos:
+      patron: 'Subtotal Impuestos[^\n]*?([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.98
+    total:
+      patron: 'TOTAL A PAGAR[^\n]*?\$?\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99

@@ -1,0 +1,111 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>¿Te están cobrando bien la luz? · Auditoría Gratuita</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 2rem 1rem; }
+    .container { max-width: 720px; width: 100%; }
+    .hero { text-align: center; margin-bottom: 2rem; }
+    .badge { display: inline-block; background: rgba(56, 189, 248, 0.15); color: var(--accent); padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; margin-bottom: 1rem; }
+    h1 { font-size: 2.1rem; margin: 0 0 0.75rem; line-height: 1.2; }
+    p.sub { color: var(--muted); font-size: 1.05rem; margin: 0 auto; max-width: 580px; line-height: 1.5; }
+    .card { background: var(--card); border: 1px solid #334155; border-radius: 16px; padding: 1.75rem; margin-bottom: 1.5rem; }
+    .dropzone { border: 2px dashed #475569; border-radius: 12px; padding: 2rem; text-align: center; cursor: pointer; transition: 0.2s; }
+    .dropzone:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.05); }
+    .btn { background: var(--accent); color: #0f172a; border: none; padding: 0.85rem 1.5rem; border-radius: 10px; font-weight: 700; font-size: 1rem; cursor: pointer; width: 100%; margin-top: 1rem; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-pdf { background: var(--ok); color: #052e16; text-decoration: none; display: inline-block; text-align: center; margin-top: 1rem; }
+    .privacy { font-size: 0.82rem; color: var(--muted); margin-top: 1rem; text-align: center; }
+    .res-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 1rem 0; }
+    .metric { background: #0f172a; padding: 1rem; border-radius: 10px; border: 1px solid #334155; }
+    .metric span { display: block; font-size: 0.8rem; color: var(--muted); }
+    .metric strong { font-size: 1.2rem; color: var(--text); }
+    .hallazgo { background: rgba(245, 158, 11, 0.12); border-left: 4px solid var(--warn); padding: 0.9rem; border-radius: 8px; margin-top: 0.75rem; font-size: 0.92rem; }
+    .ok-box { background: rgba(34, 197, 94, 0.12); border-left: 4px solid var(--ok); padding: 0.9rem; border-radius: 8px; margin-top: 0.75rem; }
+    #resultado { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <span class="badge">⚡ Auditoría Regulatoria Gratuita · Argentina</span>
+      <h1>¿Querés saber si te están cobrando bien la luz?</h1>
+      <p class="sub">Subí tu factura en PDF o foto nítida. Verificamos el cierre matemático al centavo, detectamos cargos ocultos y controlamos el cuadro tarifario vigente sin guardar tus datos personales.</p>
+    </div>
+
+    <div class="card">
+      <div class="dropzone" onclick="document.getElementById('fileInput').click()">
+        <p id="fileLabel" style="margin:0; font-weight:600;">📄 Hacé clic acá para elegir tu factura (PDF, JPG o PNG)</p>
+        <p style="margin:0.4rem 0 0; font-size:0.85rem; color:var(--muted);">Tip: Si subís foto de celular, activá el modo HD o enviala como archivo.</p>
+        <input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none" onchange="actualizarNombre()" />
+      </div>
+      <button id="btnAuditar" class="btn" onclick="enviarFactura()">Analizar mi factura gratis</button>
+      <p class="privacy">🔒 Privacidad por diseño: tu nombre, DNI/CUIT y domicilio se seudonimizan automáticamente antes del análisis.</p>
+    </div>
+
+    <div id="resultado" class="card">
+      <h2 style="margin-top:0;">Resultado de la Auditoría</h2>
+      <div class="res-grid" id="metricasBox"></div>
+      <div id="hallazgosBox"></div>
+      <a id="linkPdf" class="btn btn-pdf" href="#" target="_blank">⬇️ Descargar Dictamen Técnico en PDF (para reclamos)</a>
+    </div>
+  </div>
+
+  <script>
+    function actualizarNombre() {
+      const f = document.getElementById('fileInput').files;
+      if (f) document.getElementById('fileLabel').textContent = "✅ Archivo listo: " + f.name;
+    }
+
+    async function enviarFactura() {
+      const input = document.getElementById('fileInput');
+      if (!input.files.length) { alert("Seleccioná primero una factura en PDF o imagen."); return; }
+
+      const btn = document.getElementById('btnAuditar');
+      btn.disabled = true;
+      btn.textContent = "Auditando cálculos y normativa...";
+
+      const formData = new FormData();
+      formData.append("archivo", input.files);
+
+      try {
+        const resp = await fetch("/auditar", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) { alert(data.detail || "No se pudo procesar la factura."); return; }
+
+        const f = data.factura;
+        document.getElementById('metricasBox').innerHTML = `
+          <div class="metric"><span>Distribuidora</span><strong>${f.emisor.nombre}</strong></div>
+          <div class="metric"><span>Consumo</span><strong>${f.consumo_facturado_kwh ?? '-'} kWh</strong></div>
+          <div class="metric"><span>Total Facturado</span><strong>${f.moneda} ${f.totales.total}</strong></div>
+          <div class="metric"><span>Cierre Matemático</span><strong>${f.extraccion.cierre_aritmetico ? '✅ Exacto' : '⚠️ Revisar'}</strong></div>
+        `;
+
+        const hBox = document.getElementById('hallazgosBox');
+        if (data.hallazgos && data.hallazgos.length > 0) {
+          hBox.innerHTML = data.hallazgos.map(h => `
+            <div class="hallazgo">
+              <strong>[${h.codigo_hallazgo}] ${h.componente}</strong><br/>
+              ${h.detalle_calculo} (Diferencia: ${f.moneda} ${h.diferencia})
+            </div>
+          `).join("");
+        } else {
+          hBox.innerHTML = `<div class="ok-box">✅ <strong>Sin desvíos detectados:</strong> los cargos y el cierre matemático coinciden con la normativa verificada.</div>`;
+        }
+
+        document.getElementById('linkPdf').href = `/expedientes/${data.expediente_id}/informe.pdf`;
+        document.getElementById('resultado').style.display = "block";
+      } catch (err) {
+        alert("Error de conexión con el servidor de auditoría.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analizar mi factura gratis";
+      }
+    }
+  </script>
+</body>
+</html>

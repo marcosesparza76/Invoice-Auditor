@@ -1,0 +1,96 @@
+﻿id: ar-genneia-mater-2025
+version: "2025.1"
+pais: AR
+era_regulatoria: "ar-mater-renovable"
+moneda: USD
+
+emisor:
+  nombre: "GENNEIA S.A."
+  cuit: "30-66523411-4"
+  tipo: generadora_mater
+  match_texto: ["GENNEIA S.A.", "COMPLEJO OLIVOS BUILDING"]
+  match_id: 'Ref\.\s*Cliente:\s*([A-Z0-9-]+)'
+
+campos:
+  numero_factura:
+    metodo: regex
+    patron: 'Punto de Venta:\s*(\d{5})\s*Comp\.\s*Nro:\s*(\d{8})'
+    transformar: unir_guion
+    confianza: 0.99
+
+  fecha_emision:
+    metodo: regex
+    patron: 'Fecha de Emisión:\s*(\d{2}/\d{2}/\d{4})'
+    transformar: fecha_dmy
+    confianza: 0.98
+
+  fecha_vencimiento:
+    metodo: regex
+    patron: 'Fecha de Vto\. para el pago:\s*(\d{2}\.\d{2}\.\d{4})'
+    transformar: fecha_dmy_puntos
+    confianza: 0.98
+
+  identificador_suministro:
+    metodo: regex
+    patron: 'Ref\.\s*Cliente:\s*([A-Z0-9-]+)'
+    transformar: limpiar_espacios
+    confianza: 0.98
+
+  clase_tarifaria:
+    metodo: regex
+    patron: '(MWH)'
+    confianza: 0.95
+
+  periodo:
+    metodo: regex
+    patron: 'Período:\s*(\d{2}-\d{4})'
+    transformar: periodo_mes_anio
+    confianza: 0.98
+
+  consumo_facturado_kwh:
+    metodo: regex
+    patron: 'Val\.\s*Energia\s*\(Gen\)\s*([\d\.]+,\d+)\s*MWH'
+    transformar: mwh_a_kwh_entero
+    confianza: 0.98
+
+  componentes:
+    - concepto_canonico: energia_activa
+      patron: 'Val\.\s*Energia\s*\(Gen\)\s*[\d\.,]+\s*MWH\s*[\d\.,]+\s*\d+%\s*([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+    - concepto_canonico: impuesto_iva
+      patron: 'Importe Total:\s*[\d\.]+,\d{2}\s+([\d\.]+,\d{2})\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}'
+      transformar: moneda_ar
+      confianza: 0.99
+    - concepto_canonico: percepcion_iibb
+      patron: 'Importe Total:\s*[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+([\d\.]+,\d{2})\s+[\d\.]+,\d{2}'
+      transformar: moneda_ar
+      opcional: true
+      confianza: 0.98
+
+  totales:
+    subtotal_energia:
+      patron: 'Importe Total:\s*([\d\.]+,\d{2})\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}'
+      transformar: moneda_ar
+      confianza: 0.99
+    subtotal_impuestos:
+      patron: 'Importe Total:\s*[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+([\d\.]+,\d{2})\s+[\d\.]+,\d{2}'
+      transformar: moneda_ar
+      confianza: 0.98
+    total:
+      patron: 'Importe Total:\s*[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+[\d\.]+,\d{2}\s+([\d\.]+,\d{2})'
+      transformar: moneda_ar
+      confianza: 0.99
+
+extra:
+  tipo_cambio_usd:
+    patron: 'USD 1\s*=\s*([\d\.]+)'
+    confianza: 0.98
+  precio_unitario_usd_mwh:
+    patron: 'Val\.\s*Energia\s*\(Gen\)\s*[\d\.,]+\s*MWH\s*([\d\.]+,\d{2})'
+    transformar: moneda_ar
+    confianza: 0.98
+  cae:
+    patron: 'CAE N°\s*(\d{14})'
+    opcional: true
+    confianza: 0.98

@@ -1,0 +1,5 @@
+pais,emisor,era_regulatoria,clase_tarifaria,nivel_subsidio,componente,valor,unidad,vigencia_desde,vigencia_hasta,fuente_url
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-decreto943-2026,T1-R3,Sin subsidio,cargo_fijo,12450.8000,mes,2026-09-01,,https://argentina.gob.ar
+AR,Empresa Distribuidora y Comercializadora Norte S. A.,ar-decreto943-2026,T1-R3,Sin subsidio,energia_activa,174.1200,kWh,2026-09-01,,https://argentina.gob.ar
+AR,EDEA S.A.,ar-decreto943-2026,T1RE,N1,cargo_fijo,14950.0000,mes,2026-12-01,,https://gba.gov.ar
+AR,EDEA S.A.,ar-decreto943-2026,T1RE,N1,energia_activa,275.4000,kWh,2026-12-01,,https://gba.gov.ar
