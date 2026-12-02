@@ -107,6 +107,116 @@ streamlit run streamlit_app.py --server.port 8502
 uvicorn src.api.main:app --reload --port 8000
 ```
 
+## 📄 Supported Input Formats (PDFs & Mobile Photos)
+
+**Invoice Auditor** does not only process digital PDFs. Both the core pipeline (`step1_ingest.py`) and the REST API (`POST /auditar`) accept:
+- **Native Vector PDFs (`.pdf`):** Extracted directly via `PyMuPDF` (`>= 150 chars/page`) with zero OCR overhead and exact `Decimal` fidelity.
+- **Scanned PDFs & Mobile Captures (`.jpg`, `.jpeg`, `.png`, `.webp`):** Routed through `src/pipeline/image_preprocessor.py` (**OpenCV** Laplacian blur gate, **CLAHE** contrast equalization, and automatic **deskew**) before running hybrid OCR (`RapidOCR` / `PaddleOCR`). Low-legibility captures are flagged and quarantined in `EN_REVISION` rather than guessed.
+
+## 🔒 Two-Layer Anonymization & Privacy Architecture
+
+1. **Runtime Pseudonymization & Erasure (`src/core/privacy.py`):**
+   - **Salted Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + value)` into irreversible `SUM_...` tokens. In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
+   - **Raw Text Scrubbing (`anonimizar_texto_crudo`):** Tax IDs (`CUIT` / `DNI` / `CPF`) and payment barcodes are masked before logging or storage.
+   - **Zero Raw Retention & Audited Erasure:** Public portal uploads require explicit unchecked consent, delete the temporary uploaded file immediately after analysis, and support audited on-demand deletion via `DELETE /suministros/{suministro_anon}` (logged to `data/processed/borrados_privacidad.log`).
+2. **Destructive Golden Set Anonymization (`scripts/anonimizar_lote.py`):**
+   - Before adding real utility bills to `tests/golden_set/`, `redactar_pdf_fisico()` applies **true binary PyMuPDF redactions** (`page.add_redact_annot` + `page.apply_redactions()`), permanently destroying underlying PII text strings from the PDF stream (never merely drawing a visual black box) and replacing identifiers 1-to-1 with synthetic values.
+
+## 🛠 Environment Configuration
+
+Create a `.env` file or export these variables in PowerShell before running in production:
+
+```powershell
+\$env:INVOICE_ENV = "production"                        # Enforces fail-closed privacy salt check
+\$env:INVOICE_PRIVACY_SALT = "replace-with-32char-secret"
+\$env:INVOICE_ADMIN_TOKEN = "replace-with-admin-token"  # Protects numeric /expedientes/{id} lookups
+```
+
+## 💻 Usage Examples (CLI, Python & REST API)
+
+```powershell
+# 1. Anonymize a batch of real PDFs or photos before adding to Golden Set
+python -m scripts.anonimizar_lote --input-dir data/raw --output-dir tests/golden_set
+
+# 2. Import an official tariff schedule (always enters as PENDIENTE)
+python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
+
+# 3. Explicitly approve a verified tariff row with documentary hash & location
+python -m scripts.aprobar_tarifa --id 1 --responsable "Auditor" --observacion "Verified against ENRE annex" --referencia "Res. ENRE 120/2026" --documento-sha256 "<64-char-sha256>" --ubicacion "Anexo I, Fila 4"
+
+# 4. Run single-bill audit from Python
+python -c "from src.pipeline.runner import procesar_factura; f, h = procesar_factura('tests/golden_set/edenor_anon_02.pdf', persistir_db=False); print(f.extraccion.estado, len(h))"
+
+# 5. Submit a PDF or JPG/PNG bill via REST API (with uvicorn running on port 8000)
+curl.exe -X POST "http://127.0.0" -F "archivo=@tests/golden_set/edenor_anon_02.pdf"
+```
+
+## 📑 Audit Report Schema & Field Reference
+
+Every audit response (`AuditoriaResponse` via REST API, SQLite `expedientes_auditoria`, and the pericial PDF dossier) exposes structured, reproducible fields:
+
+### Top-Level Dossier Fields (`FacturaCanonica` & `MetadataExtraccion`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `extraccion.estado` | `str` | Final post-audit state: `EN_REVISION`, `AUDITORIA_INCOMPLETA`, `AUDITADA_LIMPIA`, `CON_DIFERENCIA`, or `CON_OPORTUNIDAD`. |
+| `extraccion.motivo_estado` | `str` | Human-readable explanation of why the state was assigned (e.g., missing approved tariff, period crossing rate changes, or confirmed overcharge). |
+| `extraccion.cierre_aritmetico` | `bool` | `True` if `abs(billed_total - sum(components)) <= max(0.5%, 0.10)`. If `False`, economic evaluation is blocked. |
+| `extraccion.delta` | `Decimal` | Exact arithmetic discrepancy between printed total and sum of extracted line items. |
+| `extraccion.confianza` | `float` | Weighted extraction confidence (`0.0`–`1.0`). Scores `< 0.85` quarantine the bill in `EN_REVISION`. |
+| `extraccion.sha256_archivo` | `str` | 64-character SHA-256 fingerprint of the original uploaded file (used as non-enumerable lookup key). |
+| `suministro.valor` | `str` | Irreversible salted pseudonym (`SUM_...`) grouping historical bills of the same supply point. |
+| `era_regulatoria` | `str` | Active tariff regime ID (e.g., `ar-segmentacion-2022`, `ar-decreto943-2026`, `br-ren1000-2021`). |
+
+### Finding & Evidence Fields (`HallazgoAuditoria` & `EvidenciaTarifaria`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `codigo_hallazgo` | `str` | Rule identifier from `config/catalogo_hallazgos.yaml` (`H-001` through `H-010`). |
+| `tipo_resultado` | `str` | Economic classification: `COBRO_INDEBIDO`, `GASTO_EVITABLE`, or `INDICIO_PENDIENTE`. |
+| `entra_subtotal_reclamable` | `bool` | `True` **only** when `tipo_resultado == "COBRO_INDEBIDO"` with complete documentary evidence and `diferencia > 0`. |
+| `importe_facturado` / `importe_esperado` | `str` | Exact `Decimal` strings comparing billed amount vs. deterministic normative expectation in the bill's `moneda`. |
+| `diferencia` | `str` | Signed discrepancy (`facturado - esperado`). Negative values (in user's favor) never enter claimable subtotals. |
+| `formula_calculo` | `str` | Reproducible arithmetic formula (e.g., `170.3730 kWh * 200 kWh = 34074.60 ARS`). |
+| `evidencias[]` | `list` | Immutable snapshot of the approved tariff (`tarifa_id`, `origen`, `referencia_documental`, `documento_sha256`, `ubicacion_documental`, `vigencia_desde`, `vigencia_hasta`, `validada_por`, `validada_en`). |
+
+## ⚙️ Technical Architecture: Core Functions & Data Processing Flow
+
+```text
+[PDF / JPG / PNG]
+       │
+       ▼
+1. ingestar_documento()           (src/pipeline/step1_ingest.py)
+   ├─ Computes SHA-256 binary hash.
+   ├─ PyMuPDF extracts native vector text (>= 150 chars/page) OR
+   └─ preprocesar_imagen() + RapidOCR/PaddleOCR rescues scanned/mobile images.
+       │
+       ▼
+2. paso2_identificar()            (src/pipeline/runner.py)
+   └─ Matches immutable header markers & Tax IDs against adapters/**/*.yaml.
+       │
+       ▼
+3. _aplicar_regla() + seudonimizar_id()  (runner.py & src/core/privacy.py)
+   ├─ Extracts dates, kWh, and signed Decimal amounts (transforms.py).
+   └─ Hashes supply/meter IDs into salted SUM_... tokens before persistence.
+       │
+       ▼
+4. Verificar Cierre Aritmético    (runner.py)
+   └─ Validates sum(componentes) == totales.total; blocks audit if delta > tolerance.
+       │
+       ▼
+5. auditar_normativa()            (src/pipeline/step5_verify.py)
+   ├─ Isolates wholesale MATER contracts (generadora_mater / comercializador_mater).
+   ├─ validar_era_regulatoria() checks country & era date boundaries.
+   ├─ _analizar_patrones_longitudinales() & _auditar_componentes_puntuales() flag H-001..H-010.
+   └─ seleccionar_tarifa_aplicable() (src/core/tariff_selector.py) enforces 9-step approval & coverage gate.
+       │
+       ▼
+6. Persist & Render Dossier       (database.py, main.py, src/reports/pdf_report.py)
+   ├─ Stores revisioned expediente + evidencias_json snapshot in SQLite (vigente = 1).
+   └─ generar_informe_pericial_pdf() builds a 6-point verifiable ReportLab PDF dossier.
+```
+
 ## 🛠 Technical Challenges & Post-Mortem
 
 1. **Multi-Line Municipal Taxes & Informative Subtotals (Edenor & EDEA):**
