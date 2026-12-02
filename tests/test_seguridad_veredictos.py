@@ -12,6 +12,7 @@ def _factura_mock(
     emisor_nombre="Distribuidora Test S.A.",
     emisor_tipo="distribuidora",
     clase="T1R",
+    nivel_subsidio="N1",
     desde="2026-01-01",
     hasta="2026-01-31",
     dias=30,
@@ -35,6 +36,7 @@ def _factura_mock(
         "fecha_emision": desde,
         "fecha_vencimiento": hasta,
         "clase": clase,
+        "nivel_subsidio": nivel_subsidio,
         "periodo": {"desde": desde, "hasta": hasta, "dias": dias},
         "lectura": {"tipo": "real", "anterior": 1000, "actual": 1200},
         "consumo_facturado_kwh": consumo,
@@ -56,9 +58,12 @@ def _factura_mock(
 def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     db_test = tmp_path / "aislada.sqlite"
     monkeypatch.setattr("src.core.database.DB_PATH", db_test)
+    monkeypatch.setattr("src.core.tariff_selector.DB_PATH", db_test)
+    monkeypatch.setattr("src.core.tariff_selector.get_connection", lambda *_a, **_k: get_connection(db_test))
     monkeypatch.setattr("src.pipeline.step5_verify.get_connection", lambda: get_connection(db_test))
     monkeypatch.setattr("src.api.main.get_connection", lambda: get_connection(db_test))
     init_db(db_test)
+    sha_doc = "a" * 64
 
     # 1. Sin tarifas -> AUDITORIA_INCOMPLETA
     _, est1, _ = auditar_normativa(_factura_mock())
@@ -67,9 +72,17 @@ def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     # 2. Falta tarifa de un componente (solo cargo_fijo cargado, factura tiene energia_activa) -> AUDITORIA_INCOMPLETA
     with get_connection(db_test) as conn:
         conn.execute("""
-            INSERT INTO tabla_tarifaria (pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente, valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga)
-            VALUES ('AR', 'Distribuidora Test S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'cargo_fijo', '1000.00', 'kWh', '2026-01-01', '2026-12-31', 'https://oficial.test', '2026-01-01')
-        """)
+            INSERT INTO tabla_tarifaria (
+                pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
+                valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
+                origen, estado_validacion, referencia_documental, documento_sha256,
+                ubicacion_documental, version, validada_por, validada_en
+            ) VALUES (
+                'AR', 'Distribuidora Test S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'cargo_fijo',
+                '1000.00', 'kWh', '2026-01-01', '2026-12-31', 'https://oficial.test', '2026-01-01',
+                'OFICIAL', 'APROBADA', 'Res. Test 01/2026', ?, 'Anexo I, Fila 1', '1.0', 'Marcos', '2026-01-02T00:00:00+00:00'
+            )
+        """, (sha_doc,))
     f2 = _factura_mock(componentes=[
         {"concepto": "cargo_fijo", "importe": "1000.00"},
         {"concepto": "energia_activa", "importe": "8000.00"},
@@ -77,14 +90,19 @@ def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     _, est2, _ = auditar_normativa(f2)
     assert est2 == "AUDITORIA_INCOMPLETA"
 
-    # 3. Dos vigencias sin cálculo por tramos -> AUDITORIA_INCOMPLETA
+    # 3. Dos vigencias aprobadas sin cálculo por tramos -> AUDITORIA_INCOMPLETA
     with get_connection(db_test) as conn:
-        conn.execute("""
-            INSERT INTO tabla_tarifaria (pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente, valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga)
-            VALUES
-              ('AR', 'Distribuidora Tramos S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa', '40.00', 'kWh', '2026-01-01', '2026-01-15', 'https://oficial.test', '2026-01-01'),
-              ('AR', 'Distribuidora Tramos S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa', '45.00', 'kWh', '2026-01-16', '2026-01-31', 'https://oficial.test', '2026-01-01')
-        """)
+        conn.executemany("""
+            INSERT INTO tabla_tarifaria (
+                pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
+                valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
+                origen, estado_validacion, referencia_documental, documento_sha256,
+                ubicacion_documental, version, validada_por, validada_en
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OFICIAL', 'APROBADA', 'Res. Tramos', ?, 'Anexo II', '1.0', 'Marcos', '2026-01-02T00:00:00+00:00')
+        """, [
+            ('AR', 'Distribuidora Tramos S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa', '40.00', 'kWh', '2026-01-01', '2026-01-15', 'https://oficial.test', '2026-01-01', sha_doc),
+            ('AR', 'Distribuidora Tramos S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa', '45.00', 'kWh', '2026-01-16', '2026-01-31', 'https://oficial.test', '2026-01-01', sha_doc),
+        ])
     _, est3, mot3 = auditar_normativa(_factura_mock(emisor_nombre="Distribuidora Tramos S.A."))
     assert est3 == "AUDITORIA_INCOMPLETA" and "tramos" in mot3.lower()
 
@@ -92,17 +110,25 @@ def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     h4, est4, _ = auditar_normativa(_factura_mock(cierre_ok=False))
     assert est4 == "EN_REVISION" and h4 == []
 
-    # 5. Diferencia negativa -> No reclamable
+    # 5. Diferencia negativa con tarifa APROBADA -> No reclamable
     with get_connection(db_test) as conn:
         conn.execute("""
-            INSERT INTO tabla_tarifaria (pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente, valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga)
-            VALUES ('AR', 'Distribuidora Neg S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa', '50.00', 'kWh', '2026-01-01', '2026-01-31', 'https://oficial.test', '2026-01-01')
-        """)
+            INSERT INTO tabla_tarifaria (
+                pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
+                valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
+                origen, estado_validacion, referencia_documental, documento_sha256,
+                ubicacion_documental, version, validada_por, validada_en
+            ) VALUES (
+                'AR', 'Distribuidora Neg S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa',
+                '50.00', 'kWh', '2026-01-01', '2026-01-31', 'https://oficial.test', '2026-01-01',
+                'OFICIAL', 'APROBADA', 'Res. Neg 10/2026', ?, 'Anexo I, Fila 2', '1.0', 'Marcos', '2026-01-02T00:00:00+00:00'
+            )
+        """, (sha_doc,))
     f5 = _factura_mock(emisor_nombre="Distribuidora Neg S.A.", consumo=200, componentes=[{"concepto": "energia_activa", "importe": "8000.00"}])
     h5, est5, _ = auditar_normativa(f5)
     assert est5 == "CON_OPORTUNIDAD" and all(not x["entra_subtotal_reclamable"] for x in h5)
 
-    # 6. Reactiva -> GASTO_EVITABLE fuera del recupero y PDF sin inflar subtotal
+    # 6. Reactiva -> GASTO_EVITABLE fuera del recupero
     f6 = _factura_mock(componentes=[
         {"concepto": "energia_activa", "importe": "8000.00"},
         {"concepto": "energia_reactiva", "importe": "950.00"},
@@ -115,7 +141,7 @@ def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     generar_informe_pericial_pdf(f6, h6, str(pdf_out))
     assert pdf_out.exists()
 
-    # 7. MATER sin contrato -> AUDITORIA_INCOMPLETA sin reglas residenciales
+    # 7. MATER sin contrato -> AUDITORIA_INCOMPLETA
     h7, est7, _ = auditar_normativa(_factura_mock(emisor_nombre="GENNEIA S.A.", emisor_tipo="generadora_mater"))
     assert est7 == "AUDITORIA_INCOMPLETA" and h7 == []
 
