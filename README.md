@@ -298,3 +298,29 @@ Contributions, new utility `.yaml` adapters, and anonymized test fixtures are we
   1. **Without Approved Evidence (`AUDITORIA_INCOMPLETA`):** When no `APROBADA` tariff row covers the bill's country, issuer, regulatory era, class, subsidy tier, and full billing period, the engine abstains explicitly and omits clean verdicts from the PDF report.
   2. **With Approved Official Reference (`CON_DIFERENCIA` / `AUDITADA_LIMPIA`):** Once a gazetted resolution is approved with its SHA-256 hash and document location, `auditar_normativa` freezes an immutable `EvidenciaTarifaria` snapshot inside the finding, SQLite storage, REST API (`/expedientes/{id}`), and pericial PDF dossier—marking every confirmed overcharge as *pending review for potential claim* while keeping avoidable reactive power (`H-007`) and leads (`INDICIO_PENDIENTE`) outside the claimable subtotal.
 
+
+## Governance & Methodology
+
+Detailed governance, audit limitations, engineering rationale,
+ITIL controls and evidence lifecycle documentation are available in:
+
+- [docs/GOVERNANCE_AND_METHODOLOGY.md](docs/GOVERNANCE_AND_METHODOLOGY.md)
+
+
+## 8. Usage Examples & Environment Setup
+# (Comandos de configuración, anonimización, importación de tarifas y pruebas de auditoría vía CLI o REST)
+
+## 9. Audit Report Schema
+# (Esquemas detallados para extracción, hallazgos y evidencias tarifarias)
+
+## 10. Technical Architecture
+# (Flujo de 6 pasos desde ingesta de documentos hasta persistencia en SQLite y generación de ReportLab PDF)
+
+## 11. Cross-Industry Reusability
+# (Reutilización en auditoría de gas, agua, telecomunicaciones, Real Estate y FinOps)
+
+## 12. FAQ & 13. Contributing & License
+# (Preguntas frecuentes, contribuciones bajo licencia MIT)
+
+## 14. Governance & Methodology
+# Documentación completa en: docs/GOVERNANCE_AND_METHODOLOGY.md
