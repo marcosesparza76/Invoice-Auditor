@@ -1,73 +1,79 @@
-﻿# Governance & Methodology
+﻿# 🏛 Governance & Methodology
 
 Controles de gobernanza, decisiones metodológicas, restricciones de auditoría, ciclo de vida de evidencias, alineación ITIL 4 y deslinde legal para **Invoice Auditor**.
 
+> 🔙 **Volver a la documentación principal:** [README.md](../README.md)
+
 ---
 
-## 1. Resumen de Desafíos Técnicos y Post-Mortem
+## 1. 🛠 Resumen de Desafíos Técnicos y Post-Mortem
 
-- **Impuestos municipales y subtotales informativos (Edenor/EDEA):** Corrección en `transforms.py` con lookaheads multilínea y exclusión de subtotales intermedios.
+- **Impuestos municipales y subtotales informativos (Edenor / EDEA):** Corrección en `transforms.py` mediante *lookaheads* multilínea acotados, sanitización de relleno con asteriscos (`$*****88.748,61`) y exclusión de subtotales intermedios (`C.F +ENERGIA SIN SUBSIDIO`).
 - **Prevención de reclamaciones infladas:** Separación estricta entre `COBRO_INDEBIDO`, `GASTO_EVITABLE`, `INDICIO_PENDIENTE` y abstención honesta (`AUDITORIA_INCOMPLETA`).
-- **Inicialización limpia en CI:** Estandarización de `tabla_tarifaria` vía `init_db()` para pruebas deterministas en `pytest`.
+- **Inicialización limpia en CI:** Estandarización de las consultas tarifarias sobre `tabla_tarifaria` vía `init_db()` para garantizar ejecución determinista en `pytest` sobre entornos Linux efímeros.
 
 ---
 
-## 2. Gobernanza Operacional ITIL 4
+## 2. ⚙️ Gobernanza Operacional ITIL 4
 
-- **Gestión de Incidentes:** Cuarentena en `EN_REVISION` para facturas con discrepancia aritmética o confianza menor a 0.85.
-- **Gestión de Problemas:** Adaptación estructural a cambios regulatorios mediante adaptadores `.yaml` versionados.
-- **Habilitación de Cambios:** Integración continua obligatoria en `.github/workflows/ci_validate.yml`.
-- **CMDB:** Trazabilidad de cada dosier con hash `SHA-256`, versión del adaptador y vigencia tarifaria.
-
----
-
-## 3. Alcance Metodológico y Limitaciones
-
-- **Tarifas de prueba:** Las filas `seed_cuadros_ejemplo` validan el motor y no deben usarse para reclamos formales sin resolución oficial (`ENRE`, `OCEBA`, etc.).
-- **Aislamiento MATER:** Los contratos de generadores comerciales se procesan por separado de la red residencial.
-- **Validación Legal Humana:** Todo dosier `COBRO_INDEBIDO` requiere revisión profesional previa a cualquier presentación formal.
+- **Gestión de Incidentes:** Cuarentena automática en estado `EN_REVISION` para facturas con discrepancia aritmética (`delta > max(0.5%, 0.10)`) o confianza ponderada menor a `0.85`.
+- **Gestión de Problemas:** Adaptación estructural a rediseños de facturas o cambios regulatorios (ej. Decreto 332/22 a Decreto 943/25) mediante adaptadores `.yaml` versionados sin alterar el núcleo Python.
+- **Habilitación de Cambios:** Integración continua obligatoria en `.github/workflows/ci_validate.yml` ejecutando `pytest -v` en cada `push` y `pull request`.
+- **Gestión de Configuración (CMDB):** Trazabilidad integral de cada dosier vinculando el hash binario `SHA-256` del archivo original, la versión exacta del adaptador y la vigencia documental de la tarifa aplicada.
 
 ---
 
-## 4. Metacognición y Evolución del Proceso
+## 3. 🔬 Alcance Metodológico y Limitaciones
 
-- Transición de un visor de OCR a un motor de análisis patrimonial y de fugas financieras a 60 meses (`SUM_` series).
-- Adopción del principio: *un auditor que no declara sus límites es solo una calculadora con opiniones*.
-
----
-
-## 5. Honestidad de Auditoría y Verificación
-
-- **Indicios (`INDICIO_PENDIENTE`):** Reglas `H-001`, `H-003`, `H-005`, `H-008` y `H-010` generan alertas sin integrar el subtotal reclamable directo.
-- **Comparaciones verificadas:** Consumo activo en kWh (`H-004`) sujeto a tramos y vigencias exactas.
-- **Abstención obligatoria (`AUDITORIA_INCOMPLETA`):** Ante falta de tarifas oficiales, solapamientos sin prorrateo o contratos `MATER`.
+- **Tarifas de prueba:** Las filas semilla (`seed_cuadros_ejemplo` / `EJEMPLO`) validan la mecánica del motor y **nunca** pueden aprobarse ni usarse para reclamos formales sin importar la resolución oficial publicada (`ENRE`, `OCEBA`, `ANEEL`, `CNMC`).
+- **Aislamiento MATER:** Los contratos mayoristas de generadores o comercializadores comerciales (`Genneia MATER`) comparten la capa de ingesta pero se aíslan de las reglas de distribución residencial.
+- **Validación Legal Humana:** Todo dosier emitido como `COBRO_INDEBIDO` requiere revisión profesional y respaldo documental antes de cualquier presentación formal.
 
 ---
 
-## 6. Principios Guía de ITIL 4 Aplicados
+## 4. 🧠 Metacognición y Evolución del Proceso
 
-1. **Enfoque en el valor:** Reclamaciones confirmadas (`COBRO_INDEBIDO`) por sobre alertas brutas.
-2. **Empezar desde donde estás:** YAML determinista y cierre aritmético como base.
-3. **Progreso iterativo con retroalimentación:** Pruebas de regresión obligatorias en `test_seguridad_veredictos.py`.
-4. **Visibilidad y colaboración:** Desglose transparente entre cobros indebidos, gastos evitables e indicios.
-5. **Pensar y trabajar holísticamente:** Consistencia end-to-end desde el motor hasta el PDF.
-6. **Simplicidad y pragmatismo:** Abstención explícita (`AUDITORIA_INCOMPLETA`) frente a presuposiciones fiscales.
-7. **Optimizar y automatizar:** Nunca automatizar heurísticas sin validar como reclamo legal.
+- **De visor OCR a motor de fugas financieras:** Transición desde la simple extracción de texto hacia el análisis longitudinal por suministro (`SUM_...`) y consolidación patrimonial a 60 meses (`H-003` solapamientos, `H-005` estimaciones reiteradas, `H-009` ajustes no acreditados).
+- **De alertas ingenuas a prudencia auditable:** Adopción del principio rector: *un auditor que no declara sus propios límites es solo una calculadora con opiniones*.
 
 ---
 
-## 7. Deslinde Analítico y Legal
+## 5. 🔍 Honestidad de Auditoría y Verificación
 
-- Herramienta de auditoría técnica, no asesoría legal formal.
-- Sin reclamos automáticos no verificados; abstención explícita ante vacíos regulatorios.
-- Requisito de validación profesional antes de presentaciones ante entes regulatorios (**ENRE**, **OCEBA**, **ANEEL**, **CNMC**).
+- **Indicios (`INDICIO_PENDIENTE`):** Las reglas `H-001` (cargos de terceros), `H-003` (períodos solapados), `H-005` (lecturas estimadas consecutivas), `H-008` (anomalías en alícuota de IVA) y `H-010` (consistencia de lectura) generan alertas trazables sin integrar el subtotal reclamable directo.
+- **Comparaciones verificadas:** Consumo activo en `kWh` (`H-004`) sujeto a escalones tarifarios y cobertura completa del ciclo facturado (`vigencia_desde <= periodo.desde` y `vigencia_hasta >= periodo.hasta`).
+- **Abstención obligatoria (`AUDITORIA_INCOMPLETA`):** Se emite explícitamente ante ausencia de cuadros tarifarios aprobados, cobertura parcial de componentes, cruces de vigencia sin regla de prorrateo o contratos `MATER`.
 
 ---
 
-## 8. Ciclo de Vida de la Evidencia Tarifaria
+## 6. 🧭 Principios Guía de ITIL 4 Aplicados
 
-1. **Entrada en `PENDIENTE`:** Nuevas tarifas importadas vía `scripts.import_tarifas` (las filas de ejemplo no son aprobables).
-2. **Aprobación explicita CLI:** Validación mediante `scripts.aprobar_tarifa` con metadatos y hash `SHA-256`.
-3. **Escenarios de ejecución:**
-   - Sin evidencia aprobada $\rightarrow$ `AUDITORIA_INCOMPLETA`.
-   - Con evidencia aprobada $\rightarrow$ Emisión de snapshot `EvidenciaTarifaria` en SQLite, API REST y PDF pericial.
+1. **Enfoque en el valor:** Priorizar diferencias económicas confirmadas (`COBRO_INDEBIDO`) por sobre el volumen bruto de alertas.
+2. **Empezar desde donde estás:** Tomar la extracción declarativa `.yaml` y el cierre aritmético exacto (`Decimal`) como línea base innegociable.
+3. **Progreso iterativo con retroalimentación:** Exigir pruebas de regresión positivas, negativas y de abstención (`test_seguridad_veredictos.py`) antes de incorporar nuevas distribuidoras.
+4. **Visibilidad y colaboración:** Mantener desglosados cobros indebidos, gastos evitables e indicios en la API REST, la consola ejecutiva y el PDF pericial.
+5. **Pensar y trabajar holísticamente:** Preservar idéntica clasificación (`tipo_resultado`, `entra_subtotal_reclamable`, `evidencias`) de extremo a extremo desde el motor hasta SQLite y ReportLab.
+6. **Simplicidad y pragmatismo:** Abstenerse explícitamente (`AUDITORIA_INCOMPLETA`) frente a vacíos normativos en lugar de asumir criterios fiscales o de prorrateo no documentados.
+7. **Optimizar y automatizar:** Nunca automatizar una heurística no validada como reclamo legal firme.
+
+---
+
+## 7. ⚖️ Deslinde Analítico y Legal
+
+- **Herramienta técnica, no asesoría legal:** **Invoice Auditor** ejecuta controles aritméticos y normativos deterministas sobre documentos aportados y resoluciones tarifarias; sus salidas constituyen hallazgos técnicos de auditoría, no dictámenes jurídicos vinculantes.
+- **Cero reclamos automáticos sin respaldo:** Ante falta de cuadros vigentes, reglas de prorrateo o contratos subyacentes, el motor detiene el cálculo económico y emite `AUDITORIA_INCOMPLETA`.
+- **Revisión previa a presentaciones:** Antes de iniciar reclamos administrativos ante distribuidoras o entes reguladores (**ENRE**, **OCEBA**, **ANEEL**, **CNMC**), los importes y respaldos deben ser verificados por un profesional habilitado o el titular del suministro.
+
+---
+
+## 8. 🧾 Ciclo de Vida de la Evidencia Tarifaria
+
+1. **Entrada en `PENDIENTE`:** Toda tarifa importada mediante `python -m scripts.import_tarifas` ingresa en `tabla_tarifaria` con estado `PENDIENTE` (las filas `EJEMPLO` están bloqueadas para aprobación).
+2. **Aprobación explícita vía CLI:** Validación auditada registrando responsable, referencia normativa, hash `SHA-256` del documento oficial y ubicación exacta:
+
+powershellpython -m scripts.aprobar_tarifa --id <ID> --responsable "<Nombre>" --observacion "<Notas>" --referencia "<Resolucion>" --documento-sha256 "<64-char-SHA256>" --ubicacion "<Anexo/Tabla/Fila>"
+
+3. **Escenarios de ejecución verificados:**
+   - **Sin evidencia aprobada $\rightarrow$ `AUDITORIA_INCOMPLETA`:** El motor se abstiene y omite veredictos de cuenta limpia en el informe pericial.
+   - **Con evidencia aprobada $\rightarrow$ `CON_DIFERENCIA` / `AUDITADA_LIMPIA`:** Congela un snapshot inmutable (`EvidenciaTarifaria`) en SQLite, la API REST (`/expedientes/{id}`) y el PDF pericial, manteniendo los gastos evitables (`H-007`) e indicios (`INDICIO_PENDIENTE`) fuera del subtotal reclamable.
+
