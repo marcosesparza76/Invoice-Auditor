@@ -152,3 +152,20 @@ Supply IDs and meter numbers are hashed in memory using a salted SHA-256 functio
 ## 🤝 Contributing & License
 
 Contributions, new utility `.yaml` adapters, and anonymized test fixtures are welcome. Distributed under the **MIT License** (`LICENSE`).
+
+## 🔍 Audit Honesty & Current Verification Scope
+
+- **Rules Producing Leads Only (`INDICIO_PENDIENTE`):** `H-001` (third-party add-ons without contract check), `H-003` (overlapping billing periods pending line-by-line reconciliation), `H-005` (consecutive estimated readings), `H-008` (VAT ratio anomalies pending jurisdictional tax rules), and `H-010` (meter reading vs. billed kWh consistency) never enter the claimable subtotal on their own.
+- **Verified Economic Comparisons:** Single-period `kWh` active energy comparisons (`H-004`) when an unambiguous, non-stepped official tariff row covers the entire billing cycle (`vigencia_desde <= periodo.desde` and `vigencia_hasta >= periodo.hasta`).
+- **Mandatory Abstention Cases (`AUDITORIA_INCOMPLETA`):** Missing tariff tables, partial component coverage (e.g., fixed charge present without energy rate), multi-tier period crossings without tranche proration, unhomologated monthly/bi-monthly day conventions, and wholesale `MATER` contracts (`generadora_mater` / `comercializador_mater`).
+- **Pending Engineering Work:** Multi-tranche tariff proration across mid-cycle rate changes, documented fiscal rules for `H-008`, credit-note reconciliation for `H-009`, and contracted demand curves for `H-002`.
+
+## 🧭 ITIL 4 Guiding Principles Applied
+
+1. **Focus on Value:** Measure confirmed economic differences (`COBRO_INDEBIDO`), not raw alert counts.
+2. **Start Where You Are:** Leverage deterministic YAML extraction and arithmetic closure as the non-negotiable baseline.
+3. **Progress Iteratively with Feedback:** Enforce positive, negative, and abstention regression tests (`test_seguridad_veredictos.py`) before adding new utilities.
+4. **Collaborate and Promote Visibility:** Separate recoverable overcharges, avoidable technical expenses, and unverified leads across API, UI, and PDF reports.
+5. **Think and Work Holistically:** Preserve identical finding classification (`tipo_resultado`, `entra_subtotal_reclamable`, `evidencia_aplicada`) from rule engine to SQLite and final PDF dossier.
+6. **Keep It Simple and Practical:** Abstain explicitly (`AUDITORIA_INCOMPLETA`) instead of guessing proration conventions or tax rules.
+7. **Optimize and Automate:** Never automate an unvalidated heuristic as a confirmed legal claim.

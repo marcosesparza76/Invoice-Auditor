@@ -18,7 +18,7 @@ def exportar_ground_truth_golden_set(golden_dir: str = "tests/golden_set") -> No
         factura, _ = procesar_factura(str(pdf), persistir_db=False)
         gt_data = {
             "archivo": pdf.name,
-            "validado_por_humano": True,
+            "validado_por_humano": False,
             "adaptador": factura.extraccion.adaptador,
             "emisor": factura.emisor.nombre,
             "moneda": factura.moneda,

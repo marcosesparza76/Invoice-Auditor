@@ -102,14 +102,14 @@ def test_deteccion_patrones_dinero_perdido():
     )
 
     hallazgos, estado_aud, _ = auditar_normativa(f_patologica)
-    assert estado_aud == "CON_DIFERENCIA"
+    assert estado_aud == "AUDITORIA_INCOMPLETA"
     codigos = {h["codigo_hallazgo"] for h in hallazgos}
     por_cod = {h["codigo_hallazgo"]: h for h in hallazgos}
     assert por_cod["H-001"]["tipo_resultado"] == "INDICIO_PENDIENTE" and por_cod["H-001"]["entra_subtotal_reclamable"] is False
-    assert por_cod["H-003"]["tipo_resultado"] == "COBRO_INDEBIDO" and por_cod["H-003"]["entra_subtotal_reclamable"] is True
+    assert por_cod["H-003"]["tipo_resultado"] == "INDICIO_PENDIENTE" and por_cod["H-003"]["entra_subtotal_reclamable"] is False
     assert por_cod["H-005"]["tipo_resultado"] == "INDICIO_PENDIENTE" and por_cod["H-005"]["entra_subtotal_reclamable"] is False
     assert por_cod["H-007"]["tipo_resultado"] == "GASTO_EVITABLE" and por_cod["H-007"]["entra_subtotal_reclamable"] is False
-    assert por_cod["H-008"]["tipo_resultado"] == "COBRO_INDEBIDO" and por_cod["H-008"]["entra_subtotal_reclamable"] is True
+    assert por_cod["H-008"]["tipo_resultado"] == "INDICIO_PENDIENTE" and por_cod["H-008"]["entra_subtotal_reclamable"] is False
 
     assert "H-001" in codigos, "No detectó cargo ajeno / no regulado (H-001)"
     assert "H-003" in codigos, "No detectó solapamiento de días facturados (H-003)"

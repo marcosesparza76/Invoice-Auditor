@@ -60,10 +60,20 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 importe_esperado    TEXT NOT NULL,
                 diferencia          TEXT NOT NULL,
                 porcentaje_desvio   REAL NOT NULL,
-                detalle_calculo     TEXT NOT NULL,
+                tipo_resultado            TEXT NOT NULL DEFAULT 'INDICIO_PENDIENTE',
+                entra_subtotal_reclamable INTEGER NOT NULL DEFAULT 0,
+                evidencia_aplicada        TEXT,
+                detalle_calculo           TEXT NOT NULL,
                 FOREIGN KEY(expediente_id) REFERENCES expedientes_auditoria(id)
             );
         """)
+        cols_h = {r["name"] for r in conn.execute("PRAGMA table_info(hallazgos_normativos)").fetchall()}
+        if "tipo_resultado" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN tipo_resultado TEXT NOT NULL DEFAULT 'INDICIO_PENDIENTE'")
+        if "entra_subtotal_reclamable" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN entra_subtotal_reclamable INTEGER NOT NULL DEFAULT 0")
+        if "evidencia_aplicada" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN evidencia_aplicada TEXT")
 
 
 def seed_cuadros_ejemplo(db_path: Path = DB_PATH) -> None:

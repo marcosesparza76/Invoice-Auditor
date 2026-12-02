@@ -175,10 +175,15 @@ def procesar_factura(
         )
     )
 
-    hallazgos, estado_auditoria, motivo_estado = auditar_normativa(factura)
-    estado = estado_auditoria if estado_preliminar == "LEIDA" else "EN_REVISION"
+    if estado_preliminar != "LEIDA":
+        hallazgos = []
+        estado = "EN_REVISION"
+        motivo_estado = "Confianza insuficiente o cierre aritm?tico fallido."
+    else:
+        hallazgos, estado, motivo_estado = auditar_normativa(factura)
+
     factura.extraccion.estado = estado
-    factura.extraccion.motivo_estado = motivo_estado if estado != "EN_REVISION" else "Confianza insuficiente o cierre aritmético fallido."
+    factura.extraccion.motivo_estado = motivo_estado
 
     if persistir_db:
         with get_connection() as conn:
@@ -200,12 +205,17 @@ def procesar_factura(
             for h in hallazgos:
                 conn.execute("""
                     INSERT INTO hallazgos_normativos (
-                        expediente_id, codigo_hallazgo, componente, importe_facturado,
+                        expediente_id, codigo_hallazgo, tipo_resultado,
+                        entra_subtotal_reclamable, evidencia_aplicada,
+                        componente, importe_facturado,
                         importe_esperado, diferencia, porcentaje_desvio, detalle_calculo
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     expediente_id,
                     h.get("codigo_hallazgo", "H-004"),
+                    h.get("tipo_resultado", "INDICIO_PENDIENTE"),
+                    1 if h.get("entra_subtotal_reclamable") else 0,
+                    h.get("evidencia_aplicada", ""),
                     h["componente"],
                     h["importe_facturado"],
                     h["importe_esperado"],

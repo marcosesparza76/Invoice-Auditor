@@ -88,7 +88,7 @@ def obtener_metricas_operativas():
         """).fetchall()
 
         hall_rows = conn.execute("""
-            SELECT expediente_id, codigo_hallazgo, diferencia
+            SELECT expediente_id, codigo_hallazgo, tipo_resultado, entra_subtotal_reclamable, diferencia
             FROM hallazgos_normativos
         """).fetchall()
 
@@ -121,7 +121,7 @@ def obtener_metricas_operativas():
     for h in hall_rows:
         cod = h["codigo_hallazgo"]
         desglose_hallazgo[cod] = desglose_hallazgo.get(cod, 0) + 1
-        if cod in CODIGOS_RECLAMABLES:
+        if h['tipo_resultado'] == 'COBRO_INDEBIDO' and bool(h['entra_subtotal_reclamable']):
             dif = Decimal(str(h["diferencia"]))
             if dif > Decimal("0.00"):
                 mon = moneda_por_exp.get(h["expediente_id"], "ARS")
@@ -141,17 +141,12 @@ def obtener_metricas_operativas():
 
 
 def _clasificar_hallazgo_api(h: Dict[str, Any]) -> HallazgoResponse:
-    cod = h.get("codigo_hallazgo", "H-004")
-    if cod in CODIGOS_RECLAMABLES:
-        tipo, rec = "COBRO_INDEBIDO", True
-    elif cod in ("H-002", "H-007"):
-        tipo, rec = "GASTO_EVITABLE", False
-    else:
-        tipo, rec = "INDICIO_PENDIENTE", False
+    tipo_persistido = h.get("tipo_resultado") or "INDICIO_PENDIENTE"
+    reclamable_persistido = bool(h.get("entra_subtotal_reclamable", 0))
     return HallazgoResponse(
-        codigo_hallazgo=cod,
-        tipo_resultado=h.get("tipo_resultado", tipo),
-        entra_subtotal_reclamable=bool(h.get("entra_subtotal_reclamable", rec)),
+        codigo_hallazgo=h.get("codigo_hallazgo", "N/D"),
+        tipo_resultado=tipo_persistido,
+        entra_subtotal_reclamable=reclamable_persistido,
         componente=h["componente"],
         importe_facturado=h["importe_facturado"],
         importe_esperado=h["importe_esperado"],
@@ -241,9 +236,9 @@ def descargar_informe_pdf(identificador: str, x_admin_token: Optional[str] = Hea
     return FileResponse(path=pdf_out, media_type="application/pdf", filename=f"Informe_Auditoria_{expediente.factura.numero_factura}.pdf")
 
 
-@app.get("/suministros/{suministro_anon}/resumen-patrimonial", tags=["Auditoría Patrimonial"])
+@app.get("/suministros/{suministro_anon}/resumen-patrimonial", tags=["Auditor?a Patrimonial"])
 def resumen_patrimonial_suministro(suministro_anon: str):
-    """Consolida cobros indebidos reclamables por separado de gastos evitables (hasta 60 meses)."""
+    """Consolida cobros indebidos confirmados por separado de gastos evitables (?ltimos 60 comprobantes)."""
     init_db()
     with get_connection() as conn:
         expedientes = conn.execute("""
@@ -260,14 +255,15 @@ def resumen_patrimonial_suministro(suministro_anon: str):
         ids_exp = [e["id"] for e in expedientes]
         placeholders = ",".join("?" for _ in ids_exp)
         hallazgos = conn.execute(f"""
-            SELECT h.codigo_hallazgo, h.componente, h.diferencia, h.detalle_calculo, e.numero_factura, e.json_canonico_anon
+            SELECT h.codigo_hallazgo, h.tipo_resultado, h.entra_subtotal_reclamable, h.evidencia_aplicada,
+                   h.componente, h.diferencia, h.detalle_calculo, e.numero_factura, e.json_canonico_anon
             FROM hallazgos_normativos h
             JOIN expedientes_auditoria e ON h.expediente_id = e.id
             WHERE h.expediente_id IN ({placeholders})
         """, ids_exp).fetchall()
 
-    reclamable_por_moneda: Dict[str, float] = {}
-    ahorro_evitable_por_moneda: Dict[str, float] = {}
+    reclamable_por_moneda: Dict[str, Decimal] = {}
+    ahorro_evitable_por_moneda: Dict[str, Decimal] = {}
     por_codigo: Dict[str, int] = {}
 
     for h in hallazgos:
@@ -278,20 +274,20 @@ def resumen_patrimonial_suministro(suministro_anon: str):
             pass
         cod = h["codigo_hallazgo"]
         por_codigo[cod] = por_codigo.get(cod, 0) + 1
-        dif = float(Decimal(str(h["diferencia"])))
-        if dif > 0:
-            if cod in CODIGOS_RECLAMABLES:
-                reclamable_por_moneda[mon] = round(reclamable_por_moneda.get(mon, 0.0) + dif, 2)
-            elif cod in ("H-002", "H-007"):
-                ahorro_evitable_por_moneda[mon] = round(ahorro_evitable_por_moneda.get(mon, 0.0) + dif, 2)
+        dif = Decimal(str(h["diferencia"]))
+        if dif > Decimal("0.00"):
+            if h["tipo_resultado"] == "COBRO_INDEBIDO" and bool(h["entra_subtotal_reclamable"]):
+                reclamable_por_moneda[mon] = reclamable_por_moneda.get(mon, Decimal("0.00")) + dif
+            elif h["tipo_resultado"] == "GASTO_EVITABLE":
+                ahorro_evitable_por_moneda[mon] = ahorro_evitable_por_moneda.get(mon, Decimal("0.00")) + dif
 
     return {
         "suministro_anon": suministro_anon,
         "emisor": expedientes[-1]["emisor"],
-        "periodos_auditados": len(expedientes),
+        "comprobantes_auditados": len(expedientes),
         "rango_fechas": {"desde": expedientes[0]["periodo_desde"], "hasta": expedientes[-1]["periodo_hasta"]},
-        "cobros_indebidos_reclamables_por_moneda": reclamable_por_moneda,
-        "gastos_evitables_futuros_por_moneda": ahorro_evitable_por_moneda,
+        "cobros_indebidos_reclamables_por_moneda": {m: f"{v:.2f}" for m, v in sorted(reclamable_por_moneda.items())},
+        "gastos_evitables_futuros_por_moneda": {m: f"{v:.2f}" for m, v in sorted(ahorro_evitable_por_moneda.items())},
         "hallazgos_por_codigo": por_codigo,
         "detalle_hallazgos": [{k: v for k, v in dict(h).items() if k != "json_canonico_anon"} for h in hallazgos],
     }
