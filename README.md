@@ -179,3 +179,12 @@ Contributions, new utility `.yaml` adapters, and anonymized test fixtures are we
 - **No Unverified Automated Claims:** Where tariff schedules, multi-tranche proration rules, fiscal criteria, or underlying contracts are missing, the engine explicitly abstains (`AUDITORIA_INCOMPLETA`).
 - **Verification Before Filing:** Before submitting any administrative claim before a utility provider or regulatory body (such as **ENRE**, **OCEBA**, **ANEEL**, or **CNMC**), all flagged figures and supporting documentation must be independently reviewed and validated by a qualified professional or the account holder.
 
+
+## 🧾 Governed Tariff Evidence Lifecycle (Import -> Approval -> Audit)
+
+- **Two-Step Evidence Gate:** Tariff rows imported via `python -m scripts.import_tarifas` always enter `tabla_tarifaria` as `PENDIENTE`. Sample seed rows (`EJEMPLO`) can never be approved or used for recoverable claims.
+- **Explicit Approval CLI:** Official or contractual rows must be approved via `python -m scripts.aprobar_tarifa --id <ID> --responsable "<Name>" --observacion "<Notes>" --referencia "<Resolution>" --documento-sha256 "<64-char-SHA256>" --ubicacion "<Annex/Table/Row>"`.
+- **Two Verified Execution Scenarios:**
+  1. **Without Approved Evidence (`AUDITORIA_INCOMPLETA`):** When no `APROBADA` tariff row covers the bill's country, issuer, regulatory era, class, subsidy tier, and full billing period, the engine abstains explicitly and omits clean verdicts from the PDF report.
+  2. **With Approved Official Reference (`CON_DIFERENCIA` / `AUDITADA_LIMPIA`):** Once a gazetted resolution is approved with its SHA-256 hash and document location, `auditar_normativa` freezes an immutable `EvidenciaTarifaria` snapshot inside the finding, SQLite storage, REST API (`/expedientes/{id}`), and pericial PDF dossier—marking every confirmed overcharge as *pending review for potential claim* while keeping avoidable reactive power (`H-007`) and leads (`INDICIO_PENDIENTE`) outside the claimable subtotal.
+
