@@ -3,7 +3,7 @@
 
 [![CI · Validación de Adaptadores y Golden Set](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml/badge.svg)](https://github.com/marcosesparza76/Invoice-Auditor/actions/workflows/ci_validate.yml)
 
-[![Licencia](https://github.com/marcosesparza76/Invoice-Auditor/edit/main/licence)
+[![Licencia]([https://github.com/marcosesparza76/Invoice-Auditor/edit/main/licence](https://github.com/marcosesparza76/Invoice-Auditor/blob/main/LICENSE))
 
 ## 📋 Overview
 
