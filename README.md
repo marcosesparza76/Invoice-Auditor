@@ -49,7 +49,8 @@ invoice-auditor/
 │   └── GOVERNANCE_AND_METHODOLOGY.md   # ITIL 4 controls, audit limits, post-mortem & legal disclaimer
 ├── scripts/
 │   ├── anonimizar_lote.py              # 1-to-1 synthetic PII redaction & image quality gate
-│   ├── aprobar_tarifa.py               # CLI explicit tariff approval with SHA-256 & annex reference
+│   ├── aprobar_resolucion_lote.py      # CLI batch resolution approval against official PDF SHA-256
+├── aprobar_tarifa.py               # CLI explicit tariff approval with SHA-256 & annex reference
 │   ├── generar_golden_json.py          # Ground Truth JSON fixture generator
 │   └── import_tarifas.py               # Bulk official tariff schedule loader (--dry-run supported)
 ├── src/
@@ -96,9 +97,8 @@ python -m pytest -v
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv --dry-run
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
-# 4. Launch Citizen Pilot Portal (http://localhost:8501) & Executive Console (http://localhost:8502)
-streamlit run src/ui/landing_upload.py --server.port 8501
-streamlit run streamlit_app.py --server.port 8502
+# 4. Launch Unified Pilot App (Citizen Portal by default + Admin Console via INVOICE_ADMIN_TOKEN)
+streamlit run streamlit_app.py --server.port 8501
 
 # 5. Launch FastAPI REST Service & Citizen Portal (http://127.0.0.1:8000)
 uvicorn src.api.main:app --reload --port 8000
@@ -116,7 +116,7 @@ uvicorn src.api.main:app --reload --port 8000
 1. **Runtime Pseudonymization & Erasure (`src/core/privacy.py`):**
    - **Namespaced & Idempotent Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + country + issuer + value)` into idempotent `SUM_...` tokens (preventing cross-utility collisions and double-hashing). In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
    - **Raw Text Scrubbing (`anonimizar_texto_crudo`):** Tax IDs (`CUIT` / `DNI` / `CPF`) and payment barcodes are masked before logging or storage.
-   - **Zero Raw Retention, 10 MB Upload Cap & PII-Free Pilot Telemetry:** Public portal and REST API uploads enforce a strict **10 MB** file size cap, require explicit unchecked consent, record PII-free technical metrics (`telemetria_piloto` table: format, issuer match, arithmetic closure, and status without account IDs or file hashes), delete temporary files immediately after analysis, and support audited on-demand deletion (`X-Admin-Token` required) via `DELETE /suministros/{suministro_anon}`, purging `comparaciones_normativas`, `hallazgos_normativos`, `expedientes_auditoria`, and derived PDFs (logged to `data/processed/borrados_privacidad.log`).
+   - **Zero Raw Retention, 10 MB Upload Cap & PII-Free Pilot Telemetry:** Public portal and REST API uploads enforce a strict **10 MB** file size cap, require explicit unchecked consent, record PII-free technical metrics (`telemetria_piloto` table + optional non-blocking Telegram push alert via `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` with format, issuer match, arithmetic closure, and status without account IDs or file hashes), delete temporary files immediately after analysis, and support audited on-demand deletion (`X-Admin-Token` required) via `DELETE /suministros/{suministro_anon}`, purging `comparaciones_normativas`, `hallazgos_normativos`, `expedientes_auditoria`, and derived PDFs (logged to `data/processed/borrados_privacidad.log`).
 2. **Destructive Golden Set Anonymization (`scripts/anonimizar_lote.py`):**
    - Before adding real utility bills to `tests/golden_set/`, `redactar_pdf_fisico()` applies **true binary PyMuPDF redactions** (`page.add_redact_annot` + `page.apply_redactions()`), permanently destroying underlying PII text strings from the PDF stream and replacing identifiers 1-to-1 with synthetic values.
 
@@ -139,8 +139,9 @@ python -m scripts.anonimizar_lote --input-dir data/raw --output-dir tests/golden
 # 2. Import an official tariff schedule (always enters as PENDIENTE)
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
-# 3. Explicitly approve a verified tariff row with documentary hash & location
+# 3. Explicitly approve a verified tariff row (or an entire official resolution in batch) with documentary SHA-256
 python -m scripts.aprobar_tarifa --id 1 --responsable "Auditor" --observacion "Verified against ENRE annex" --referencia "Res. ENRE 120/2026" --archivo-respaldo "data/raw/res_enre_120_2026.pdf" --ubicacion "Anexo I, Fila 4"
+python -m scripts.aprobar_resolucion_lote --referencia "Res. MyP 682/26" --responsable "Auditor" --observacion "Verified against official annex" --archivo-respaldo "data/raw/res_myp_682_26.pdf"
 
 # 4. Run single-bill audit from Python
 python -c "from src.pipeline.runner import procesar_factura; f, h = procesar_factura('tests/golden_set/edenor_anon_02.pdf', persistir_db=False); print(f.extraccion.estado, len(h))"

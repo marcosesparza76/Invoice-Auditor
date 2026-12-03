@@ -226,3 +226,48 @@ def test_telemetria_piloto_anonima_y_limite_10mb(tmp_path, monkeypatch):
     assert len(enviados) == 1
     assert "api.telegram.org/bot123456:ABC-TEST/sendMessage" in enviados[0][0]
     assert "Edenor S.A." in enviados[0][1] and "SUM_" not in enviados[0][1]
+
+
+def test_aprobacion_resolucion_por_lote(tmp_path):
+    from scripts.aprobar_resolucion_lote import aprobar_resolucion_lote
+
+    db_lote = tmp_path / "lote.sqlite"
+    csv_res = tmp_path / "res682.csv"
+    with open(csv_res, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow([
+            "pais", "emisor", "era_regulatoria", "clase_tarifaria", "nivel_subsidio",
+            "componente", "valor", "unidad", "vigencia_desde", "vigencia_hasta",
+            "fuente_url", "origen", "referencia_documental", "ubicacion_documental"
+        ])
+        w.writerow(["AR", "EDEA S.A.", "ar-decreto943-2026", "T1RE", "N1/NO SEF", "energia_activa", "269.9909", "kWh", "2026-09-01", "2026-09-30", "https://gba.gov.ar", "OFICIAL", "Res. MyP 682/26", "Anexo II"])
+        w.writerow(["AR", "EDEA S.A.", "ar-decreto943-2026", "T1RE", "N1/NO SEF", "cargo_fijo", "14677.85", "mes", "2026-09-01", "2026-09-30", "https://gba.gov.ar", "OFICIAL", "Res. MyP 682/26", "Anexo II"])
+
+    imp = importar_csv_tarifas(str(csv_res), db_path=db_lote)
+    assert imp["insertados"] == 2
+
+    pdf_fixture = tmp_path / "res_myp_682_26.pdf"
+    pdf_fixture.write_bytes(b"%PDF-1.4 Fixture sintetica Res. MyP 682/26")
+
+    preview = aprobar_resolucion_lote(
+        referencia_documental="Res. MyP 682/26",
+        responsable="Marcos",
+        observacion="Previsualizacion lote",
+        archivo_respaldo=str(pdf_fixture),
+        dry_run=True,
+        db_path=db_lote,
+    )
+    assert preview["filas_candidatas"] == 2
+
+    res = aprobar_resolucion_lote(
+        referencia_documental="Res. MyP 682/26",
+        responsable="Marcos",
+        observacion="Aprobacion lote verificada",
+        archivo_respaldo=str(pdf_fixture),
+        db_path=db_lote,
+    )
+    assert res["total_aprobadas"] == 2
+    with get_connection(db_lote) as conn:
+        n_aprob = conn.execute("SELECT COUNT(*) FROM tabla_tarifaria WHERE estado_validacion = 'APROBADA'").fetchone()[0]
+        n_ev = conn.execute("SELECT COUNT(*) FROM tabla_tarifaria WHERE validada_por = 'Marcos' AND LENGTH(documento_sha256) = 64").fetchone()[0]
+    assert n_aprob == 2 and n_ev == 2
