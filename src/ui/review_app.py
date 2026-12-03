@@ -302,8 +302,8 @@ def render_app(page_configured: bool = False) -> None:
             if suministros_lista:
                 from src.api.main import resumen_patrimonial_suministro
                 sum_sel = st.selectbox("Seleccionar Suministro Seudonimizado (SUM_...)", suministros_lista)
-                sha_ref = df_exp[df_exp["suministro_anon"] == sum_sel]["sha256_archivo"].iloc[0]
-                res_pat = resumen_patrimonial_suministro(sum_sel, x_doc_sha256=sha_ref)
+                import os as _os
+                res_pat = resumen_patrimonial_suministro(sum_sel, x_admin_token=_os.getenv("INVOICE_ADMIN_TOKEN"))
                 p1, p2, p3 = st.columns(3)
                 p1.metric("Comprobantes Auditados", res_pat["comprobantes_auditados"])
                 p2.metric("Rango Histórico", f"{res_pat['rango_fechas']['desde']} → {res_pat['rango_fechas']['hasta']}")

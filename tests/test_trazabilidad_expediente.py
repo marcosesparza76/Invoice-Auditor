@@ -155,11 +155,20 @@ def test_trazabilidad_autorizacion_metricas_y_pdf(tmp_path, monkeypatch):
     h_h004 = next(h for h in exp_admin.hallazgos if h.codigo_hallazgo == "H-004")
     assert h_h004.evidencias[0]["documento_sha256"] == sha_doc
 
-    res_titular = resumen_patrimonial_suministro(
+    # Hash documental correcto SIN token administrativo debe fallar con HTTP 403
+    with pytest.raises(HTTPException) as exc_solo_hash:
+        resumen_patrimonial_suministro(
+            f_solo_energia.suministro.valor,
+            x_admin_token=None,
+            x_doc_sha256=f_solo_energia.extraccion.sha256_archivo,
+        )
+    assert exc_solo_hash.value.status_code == 403
+
+    res_admin = resumen_patrimonial_suministro(
         f_solo_energia.suministro.valor,
-        x_doc_sha256=f_solo_energia.extraccion.sha256_archivo,
+        x_admin_token="secreto-admin-2026",
     )
-    assert res_titular["comprobantes_auditados"] == 1
+    assert res_admin["comprobantes_auditados"] == 1
 
     # 5. Texto real del PDF pericial completo
     h_pdf = [h.model_dump() for h in exp_admin.hallazgos] + [{

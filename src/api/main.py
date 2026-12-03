@@ -39,29 +39,6 @@ def _verificar_admin_fail_closed(x_admin_token: Optional[str]) -> None:
         raise HTTPException(status_code=403, detail="Autorización administrativa requerida (X-Admin-Token inválido o no configurado).")
 
 
-def _verificar_titularidad_o_admin(
-    conn,
-    suministro_anon: str,
-    x_admin_token: Optional[str],
-    x_doc_sha256: Optional[str],
-) -> None:
-    admin_secret = os.getenv("INVOICE_ADMIN_TOKEN", "").strip()
-    token_val = x_admin_token.strip() if isinstance(x_admin_token, str) else ''
-    sha_val = x_doc_sha256.lower().strip() if isinstance(x_doc_sha256, str) else ''
-    if admin_secret and token_val and token_val == admin_secret:
-        return
-    if sha_val:
-        own = conn.execute(
-            "SELECT 1 FROM expedientes_auditoria WHERE suministro_anon = ? AND sha256_archivo = ? AND vigente = 1 LIMIT 1",
-            (suministro_anon, sha_val),
-        ).fetchone()
-        if own:
-            return
-    raise HTTPException(
-        status_code=403,
-        detail="Acceso denegado: se requiere X-Admin-Token válido o X-Doc-Sha256 de un comprobante del suministro.",
-    )
-
 
 class HallazgoResponse(BaseModel):
     codigo_hallazgo: str
@@ -281,10 +258,10 @@ def resumen_patrimonial_suministro(
     x_admin_token: Optional[str] = Header(default=None),
     x_doc_sha256: Optional[str] = Header(default=None),
 ):
-    """Consolida cobros indebidos vigentes; exige X-Admin-Token o X-Doc-Sha256 del titular."""
+    """Consolida cobros indebidos vigentes; exige X-Admin-Token administrativo (el hash no acredita identidad)."""
+    _verificar_admin_fail_closed(x_admin_token)
     init_db()
     with get_connection() as conn:
-        _verificar_titularidad_o_admin(conn, suministro_anon, x_admin_token, x_doc_sha256)
         expedientes = conn.execute("""
             SELECT * FROM (
                 SELECT id, emisor, numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
