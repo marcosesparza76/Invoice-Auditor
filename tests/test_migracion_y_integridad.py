@@ -271,3 +271,35 @@ def test_aprobacion_resolucion_por_lote(tmp_path):
         n_aprob = conn.execute("SELECT COUNT(*) FROM tabla_tarifaria WHERE estado_validacion = 'APROBADA'").fetchone()[0]
         n_ev = conn.execute("SELECT COUNT(*) FROM tabla_tarifaria WHERE validada_por = 'Marcos' AND LENGTH(documento_sha256) = 64").fetchone()[0]
     assert n_aprob == 2 and n_ev == 2
+
+
+def test_vigilancia_tarifaria_descarga_y_deduplicacion(tmp_path, monkeypatch):
+    from scripts.vigilancia_tarifaria import ejecutar_vigilancia_fuentes, descargar_respaldo_oficial
+
+    db_vig = tmp_path / "vig.sqlite"
+    desc_dir = tmp_path / "descargas"
+
+    def _fake_fetch(url: str, timeout: float = 12.0) -> bytes:
+        if url.endswith(".pdf"):
+            return b"%PDF-1.4 Cuadro Tarifario Oficial Prueba"
+        return b'<html><a href="/files/cuadro_edenor_2026.pdf">Cuadro PDF</a></html>'
+
+    monkeypatch.setattr("scripts.vigilancia_tarifaria._fetch_bytes", _fake_fetch)
+    monkeypatch.setattr(
+        "scripts.vigilancia_tarifaria.FUENTES_OFICIALES",
+        [{
+            "ente": "ENRE - Edenor",
+            "jurisdiccion": "AR-AMBA",
+            "url": "https://argentina.gob.ar",
+            "patron_link": r'href=["\']([^"\']+\.pdf)["\']',
+        }],
+    )
+
+    r1 = ejecutar_vigilancia_fuentes(descargar_archivos=True, notificar=False, db_path=db_vig)
+    assert r1["nuevos_detectados"] == 1
+    # Segunda ejecucion no debe duplicar ni volver a alertar
+    r2 = ejecutar_vigilancia_fuentes(descargar_archivos=True, notificar=False, db_path=db_vig)
+    assert r2["nuevos_detectados"] == 0
+
+    dl = descargar_respaldo_oficial("https://ejemplo.gob.ar", ente="OCEBA", dest_dir=desc_dir, notificar=False, db_path=db_vig)
+    assert dl["nuevo"] is True and len(dl["sha256"]) == 64
