@@ -1,4 +1,5 @@
-﻿import sys
+import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -8,7 +9,7 @@ if str(ROOT) not in sys.path:
 import streamlit as st
 
 st.set_page_config(
-    page_title="Invoice Auditor · Consola Ejecutiva & KPIs",
+    page_title="Invoice Auditor · Piloto de Auditoría Eléctrica",
     page_icon="⚡",
     layout="wide",
 )
@@ -33,13 +34,22 @@ def bootstrap_cloud_db() -> list[str]:
     return errores
 
 
-errores_boot = bootstrap_cloud_db()
-if errores_boot:
-    with st.sidebar:
-        st.warning(f"Avisos en precarga inicial ({len(errores_boot)}):")
-        for err in errores_boot[:5]:
-            st.caption(err)
+bootstrap_cloud_db()
 
-from src.ui.review_app import render_app
+admin_secret = (os.getenv("INVOICE_ADMIN_TOKEN") or st.secrets.get("INVOICE_ADMIN_TOKEN", "") if hasattr(st, "secrets") else os.getenv("INVOICE_ADMIN_TOKEN", "")).strip()
 
-render_app(page_configured=True)
+with st.sidebar:
+    st.markdown("### ⚡ Invoice Auditor · Piloto")
+    st.caption("Diagnóstico aritmético y tarifario gratuito. Tus archivos no se almacenan.")
+    with st.expander("🔐 Acceso Auditor (Consola)", expanded=False):
+        token_ingresado = st.text_input("Token administrativo", type="password", key="pilot_admin_tok")
+        modo_auditor = bool(admin_secret and token_ingresado and token_ingresado.strip() == admin_secret)
+        if token_ingresado and not modo_auditor:
+            st.error("Token inválido o no configurado.")
+
+if modo_auditor:
+    from src.ui.review_app import render_app
+    render_app(page_configured=True)
+else:
+    from src.ui.landing_upload import render_landing
+    render_landing(page_configured=True)
