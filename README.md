@@ -115,7 +115,7 @@ uvicorn src.api.main:app --reload --port 8000
 1. **Runtime Pseudonymization & Erasure (`src/core/privacy.py`):**
    - **Namespaced & Idempotent Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + country + issuer + value)` into idempotent `SUM_...` tokens (preventing cross-utility collisions and double-hashing). In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
    - **Raw Text Scrubbing (`anonimizar_texto_crudo`):** Tax IDs (`CUIT` / `DNI` / `CPF`) and payment barcodes are masked before logging or storage.
-   - **Zero Raw Retention & Audited Erasure:** Public portal uploads require explicit unchecked consent, delete temporary files immediately after analysis, and support audited on-demand deletion via `DELETE /suministros/{suministro_anon}` (logged to `data/processed/borrados_privacidad.log`).
+   - **Zero Raw Retention & Audited Erasure:** Public portal uploads require explicit unchecked consent, delete temporary files immediately after analysis, and support audited on-demand deletion (`X-Admin-Token` required) via `DELETE /suministros/{suministro_anon}`, purging `comparaciones_normativas`, `hallazgos_normativos`, `expedientes_auditoria`, and derived PDFs (logged to `data/processed/borrados_privacidad.log`).
 2. **Destructive Golden Set Anonymization (`scripts/anonimizar_lote.py`):**
    - Before adding real utility bills to `tests/golden_set/`, `redactar_pdf_fisico()` applies **true binary PyMuPDF redactions** (`page.add_redact_annot` + `page.apply_redactions()`), permanently destroying underlying PII text strings from the PDF stream and replacing identifiers 1-to-1 with synthetic values.
 
