@@ -43,7 +43,7 @@ def redactar_pdf_completo(input_path: Path, output_path: Path) -> None:
             page.add_redact_annot(fitz.Rect(w_pag * 0.03, h_pag * 0.17, w_pag * 0.96, h_pag * 0.228), text="[CLIENTE_ANON]", fill=(0, 0, 0))
         elif "edea" in texto_low or "30-65511620" in texto_low or "san clemente" in texto_low or "mar del plata" in texto_low:
             # Bloque superior EDEA (Nombre del titular, calle y localidad bajo NÚMERO)
-            page.add_redact_annot(fitz.Rect(w_pag * 0.34, h_pag * 0.032, w_pag * 0.78, h_pag * 0.095), text="[TITULAR_ANON]", fill=(0, 0, 0))
+            page.add_redact_annot(fitz.Rect(w_pag * 0.435, h_pag * 0.053, w_pag * 0.565, h_pag * 0.088), text="[TITULAR_ANON]", fill=(0, 0, 0))
             page.add_redact_annot(fitz.Rect(w_pag * 0.02, h_pag * 0.068, w_pag * 0.42, h_pag * 0.098), text="[DOMICILIO_ANON]", fill=(0, 0, 0))
             # Talón inferior derecho (código de barras/identificador de pago)
             page.add_redact_annot(fitz.Rect(w_pag * 0.62, h_pag * 0.635, w_pag * 0.96, h_pag * 0.715), text="[TALON_ANON]", fill=(0, 0, 0))
@@ -218,7 +218,7 @@ def procesar_carpeta(origen: str = "data/raw/originales", destino: str = "tests/
         nombre_low = arch.name.lower()
         prefix = "edenor" if any(k in nombre_low for k in ("edenor", "ameghino", "virrey")) else (
             "genneia" if any(k in nombre_low for k in ("genneia", "energia enero")) else (
-                "calp" if any(k in nombre_low for k in ("calp", "pinamar")) else ("epe" if any(k in nombre_low for k in ("epe", "rosario", "santafe")) else "edea")
+                "calp" if any(k in nombre_low for k in ("calp", "pinamar")) else ("epe" if any(k in nombre_low for k in ("epe", "rosario", "santafe")) else ("enel" if any(k in nombre_low for k in ("enel", "ampla", "buzios", "brasil")) else "edea"))
             )
         )
         out_file = dir_destino / f"{prefix}_anon_{idx:02d}{arch.suffix.lower()}"
