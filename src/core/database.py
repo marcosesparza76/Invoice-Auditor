@@ -99,6 +99,20 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 version_regla         TEXT NOT NULL DEFAULT '2.0',
                 FOREIGN KEY(expediente_id) REFERENCES expedientes_auditoria(id)
             );
+            CREATE TABLE IF NOT EXISTS telemetria_piloto (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                fecha_utc           TEXT NOT NULL,
+                canal               TEXT NOT NULL,
+                jurisdiccion        TEXT,
+                extension           TEXT NOT NULL,
+                tamano_kb           INTEGER NOT NULL,
+                emisor_detectado    TEXT NOT NULL,
+                adaptador_usado     TEXT,
+                confianza           REAL,
+                cierre_aritmetico   INTEGER,
+                estado_resultado    TEXT NOT NULL,
+                detalle_tecnico     TEXT
+            );
         """)
 
         cols_t = {r["name"] for r in conn.execute("PRAGMA table_info(tabla_tarifaria)").fetchall()}
@@ -183,3 +197,45 @@ def obtener_ultimo_expediente_suministro(
             LIMIT 1
         """, (suministro_anon, excluir_sha256)).fetchone()
         return dict(row) if row else None
+
+
+def registrar_telemetria_piloto(
+    canal: str,
+    extension: str,
+    tamano_bytes: int,
+    emisor_detectado: str,
+    estado_resultado: str,
+    jurisdiccion: Optional[str] = None,
+    adaptador_usado: Optional[str] = None,
+    confianza: Optional[float] = None,
+    cierre_aritmetico: Optional[bool] = None,
+    detalle_tecnico: Optional[str] = None,
+    db_path: Path = DB_PATH,
+) -> None:
+    """Registra telemetria tecnica estrictamente anonima del piloto (sin PII ni hashes de usuario)."""
+    from datetime import datetime, timezone
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO telemetria_piloto (
+                fecha_utc, canal, jurisdiccion, extension, tamano_kb,
+                emisor_detectado, adaptador_usado, confianza,
+                cierre_aritmetico, estado_resultado, detalle_tecnico
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                datetime.now(timezone.utc).isoformat(),
+                canal,
+                jurisdiccion,
+                extension.lower(),
+                max(1, round(tamano_bytes / 1024)),
+                emisor_detectado or "NO_RECONOCIDO",
+                adaptador_usado,
+                confianza,
+                (1 if cierre_aritmetico else 0) if cierre_aritmetico is not None else None,
+                estado_resultado,
+                (detalle_tecnico or "")[:240],
+            ),
+        )
+        conn.commit()

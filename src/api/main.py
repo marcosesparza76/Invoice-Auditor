@@ -11,7 +11,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException, Query, Header
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-from src.core.database import init_db, get_connection, seed_cuadros_ejemplo
+from src.core.database import init_db, get_connection, seed_cuadros_ejemplo, registrar_telemetria_piloto
 from src.core.schema import FacturaCanonica
 from src.pipeline.runner import procesar_factura
 from src.reports.pdf_report import generar_informe_pericial_pdf
@@ -187,6 +187,8 @@ async def auditar_factura(archivo: UploadFile = File(...)):
     raw_bytes = await archivo.read()
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Archivo vacío.")
+    if len(raw_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Archivo demasiado grande (máximo permitido: 10 MB).")
 
     temp_dir = Path("data/raw")
     temp_dir.mkdir(parents=True, exist_ok=True)
@@ -195,7 +197,26 @@ async def auditar_factura(archivo: UploadFile = File(...)):
 
     try:
         factura, hallazgos = procesar_factura(str(temp_path), persistir_db=True)
+        registrar_telemetria_piloto(
+            canal="api",
+            extension=ext,
+            tamano_bytes=len(raw_bytes),
+            emisor_detectado=factura.emisor.nombre,
+            adaptador_usado=factura.extraccion.adaptador,
+            confianza=factura.extraccion.confianza,
+            cierre_aritmetico=factura.extraccion.cierre_aritmetico,
+            estado_resultado=factura.extraccion.estado,
+            detalle_tecnico=factura.extraccion.motivo_estado,
+        )
     except ValueError as e:
+        registrar_telemetria_piloto(
+            canal="api",
+            extension=ext,
+            tamano_bytes=len(raw_bytes),
+            emisor_detectado="NO_RECONOCIDO",
+            estado_resultado="EMISOR_SIN_ADAPTADOR",
+            detalle_tecnico=str(e),
+        )
         raise HTTPException(status_code=422, detail=f"No se pudo procesar el documento: {str(e)}")
     finally:
         if temp_path.exists():

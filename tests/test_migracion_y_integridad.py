@@ -160,3 +160,38 @@ def test_migracion_esquema_anterior_reimportacion_aprobada_y_borrado_completo(tm
     assert res_60["comprobantes_auditados"] == 60
     assert res_60["rango_fechas"]["desde"] == (base_date + timedelta(days=30 * 5)).isoformat()
     assert res_60["rango_fechas"]["hasta"] == (base_date + timedelta(days=30 * 64 + 29)).isoformat()
+
+
+def test_telemetria_piloto_anonima_y_limite_10mb(tmp_path, monkeypatch):
+    import asyncio
+    import io
+    from fastapi import UploadFile
+    from src.core.database import registrar_telemetria_piloto
+    from src.api.main import auditar_factura
+
+    db_tel = tmp_path / "piloto.sqlite"
+    monkeypatch.setattr("src.core.database.DB_PATH", db_tel)
+    monkeypatch.setattr("src.api.main.get_connection", lambda *_a, **_k: get_connection(db_tel))
+
+    # 1. Archivo > 10 MB debe rechazarse con HTTP 413
+    big_file = UploadFile(filename="factura_gigante.pdf", file=io.BytesIO(b"0" * (10 * 1024 * 1024 + 10)))
+    with pytest.raises(HTTPException) as exc_big:
+        asyncio.run(auditar_factura(big_file))
+    assert exc_big.value.status_code == 413
+
+    # 2. Telemetría técnica registra estado y extensión sin columnas PII
+    registrar_telemetria_piloto(
+        canal="portal_web",
+        jurisdiccion="Buenos Aires / CABA (AR)",
+        extension=".pdf",
+        tamano_bytes=245760,
+        emisor_detectado="NO_RECONOCIDO",
+        estado_resultado="EMISOR_SIN_ADAPTADOR",
+        detalle_tecnico="No se encontro adaptador compatible",
+        db_path=db_tel,
+    )
+    with get_connection(db_tel) as conn:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(telemetria_piloto)").fetchall()}
+        assert "suministro_anon" not in cols and "sha256_archivo" not in cols
+        row = conn.execute("SELECT * FROM telemetria_piloto").fetchone()
+        assert row["extension"] == ".pdf" and row["estado_resultado"] == "EMISOR_SIN_ADAPTADOR"

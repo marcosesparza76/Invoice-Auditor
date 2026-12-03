@@ -1,3 +1,9 @@
+import sys
+from pathlib import Path as _RootPath
+_ROOT = str(_RootPath(__file__).resolve().parents[2])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
 ﻿import hashlib
 import json
 from datetime import datetime, timezone
@@ -7,6 +13,7 @@ import streamlit as st
 
 from src.pipeline.runner import procesar_factura
 from src.core.privacy import anonimizar_factura_dict
+from src.core.database import registrar_telemetria_piloto
 
 st.set_page_config(
     page_title="Auditoría Eléctrica Gratuita · ¿Te cobran bien la luz?",
@@ -38,7 +45,7 @@ with st.container(border=True):
         ]
     )
 
-    uploaded_file = st.file_uploader("Seleccioná tu factura (PDF digital)", type=["pdf"])
+    uploaded_file = st.file_uploader("Seleccioná tu factura (PDF digital o captura JPG/PNG, máx. 10 MB)", type=["pdf", "jpg", "jpeg", "png", "webp"])
     acepta_terminos = st.checkbox(
         "Consiento expresamente el procesamiento anonimizado de este documento. "
         "El archivo original se descarta inmediatamente tras el análisis y solo se conserva la serie técnica seudonimizada (borrado a pedido disponible).",
@@ -54,13 +61,17 @@ if not acepta_terminos:
     st.stop()
 
 raw_bytes = uploaded_file.read()
+if len(raw_bytes) > 10 * 1024 * 1024:
+    st.error("El archivo supera el límite máximo permitido de 10 MB.")
+    st.stop()
+ext_subida = Path(uploaded_file.name).suffix.lower() or ".pdf"
 sha256 = hashlib.sha256(raw_bytes).hexdigest()
 
 campaign_dir = Path("data/incoming_campaign")
 campaign_dir.mkdir(parents=True, exist_ok=True)
 meta_path = campaign_dir / f"{sha256[:16]}.json"
 
-temp_path = Path(f"data/raw/.tmp_web_{sha256[:12]}.pdf")
+temp_path = Path(f"data/raw/.tmp_web_{sha256[:12]}{ext_subida}")
 temp_path.parent.mkdir(parents=True, exist_ok=True)
 temp_path.write_bytes(raw_bytes)
 
@@ -122,23 +133,29 @@ try:
         else:
             st.warning("⚠️ **AUDITORIA_INCOMPLETA:** La factura cierra matemáticamente, pero falta cuadro tarifario oficial o contrato para emitir veredicto normativo.")
 
-    meta_path.write_text(json.dumps({
-        "sha256": sha256,
-        "fecha": datetime.now(timezone.utc).isoformat(),
-        "jurisdiccion": jurisdiccion,
-        "etiquetas_usuario": caso_especial,
-        "estado_pipeline": estado_aud,
-        "adaptador_usado": factura_anon["extraccion"]["adaptador"]
-    }, indent=2, ensure_ascii=False), encoding="utf-8")
+    registrar_telemetria_piloto(
+        canal="portal_web",
+        jurisdiccion=jurisdiccion,
+        extension=ext_subida,
+        tamano_bytes=len(raw_bytes),
+        emisor_detectado=factura_anon["emisor"]["nombre"],
+        adaptador_usado=factura_anon["extraccion"]["adaptador"],
+        confianza=factura_anon["extraccion"]["confianza"],
+        cierre_aritmetico=factura_anon["extraccion"]["cierre_aritmetico"],
+        estado_resultado=estado_aud,
+        detalle_tecnico=motivo_aud,
+    )
 
-except ValueError:
-    meta_path.write_text(json.dumps({
-        "sha256": sha256,
-        "fecha": datetime.now(timezone.utc).isoformat(),
-        "jurisdiccion": jurisdiccion,
-        "etiquetas_usuario": caso_especial,
-        "estado_pipeline": "EMISOR_SIN_ADAPTADOR"
-    }, indent=2, ensure_ascii=False), encoding="utf-8")
+except ValueError as _err_piloto:
+    registrar_telemetria_piloto(
+        canal="portal_web",
+        jurisdiccion=jurisdiccion,
+        extension=ext_subida,
+        tamano_bytes=len(raw_bytes),
+        emisor_detectado="NO_RECONOCIDO",
+        estado_resultado="EMISOR_SIN_ADAPTADOR",
+        detalle_tecnico=str(_err_piloto),
+    )
 
     st.info(
         "📥 **Distribuidora aún no incorporada al catálogo.** Por privacidad, el archivo original fue descartado "

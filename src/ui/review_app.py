@@ -313,6 +313,23 @@ def render_app(page_configured: bool = False) -> None:
                 p3.metric("Cobro Indebido Consolidado", recl_txt)
                 if res_pat["detalle_hallazgos"]:
                     st.dataframe(pd.DataFrame(res_pat["detalle_hallazgos"]), use_container_width=True)
+            st.divider()
+            st.subheader("📊 Telemetría Técnica del Piloto (Sin PII)")
+            df_tel = pd.read_sql_query("SELECT * FROM telemetria_piloto ORDER BY id DESC LIMIT 200", conn)
+            if df_tel.empty:
+                st.caption("Aún no se registraron envíos en telemetria_piloto.")
+            else:
+                t1, t2, t3 = st.columns(3)
+                t1.metric("Envíos Piloto", len(df_tel))
+                reconocidos = int((df_tel["emisor_detectado"] != "NO_RECONOCIDO").sum())
+                t2.metric("Emisores Reconocidos", f"{reconocidos}/{len(df_tel)}")
+                cierres_tel = int((df_tel["cierre_aritmetico"] == 1).sum())
+                t3.metric("Cierre Aritmético OK", cierres_tel)
+                st.dataframe(
+                    df_tel[["fecha_utc", "canal", "jurisdiccion", "extension", "emisor_detectado", "estado_resultado", "confianza", "detalle_tecnico"]],
+                    use_container_width=True,
+                )
+
 
 if __name__ == "__main__":
     render_app(page_configured=False)

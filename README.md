@@ -96,7 +96,8 @@ python -m pytest -v
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv --dry-run
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
-# 4. Launch Executive Streamlit Console (http://localhost:8502)
+# 4. Launch Citizen Pilot Portal (http://localhost:8501) & Executive Console (http://localhost:8502)
+streamlit run src/ui/landing_upload.py --server.port 8501
 streamlit run streamlit_app.py --server.port 8502
 
 # 5. Launch FastAPI REST Service & Citizen Portal (http://127.0.0.1:8000)
@@ -115,7 +116,7 @@ uvicorn src.api.main:app --reload --port 8000
 1. **Runtime Pseudonymization & Erasure (`src/core/privacy.py`):**
    - **Namespaced & Idempotent Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + country + issuer + value)` into idempotent `SUM_...` tokens (preventing cross-utility collisions and double-hashing). In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
    - **Raw Text Scrubbing (`anonimizar_texto_crudo`):** Tax IDs (`CUIT` / `DNI` / `CPF`) and payment barcodes are masked before logging or storage.
-   - **Zero Raw Retention & Audited Erasure:** Public portal uploads require explicit unchecked consent, delete temporary files immediately after analysis, and support audited on-demand deletion (`X-Admin-Token` required) via `DELETE /suministros/{suministro_anon}`, purging `comparaciones_normativas`, `hallazgos_normativos`, `expedientes_auditoria`, and derived PDFs (logged to `data/processed/borrados_privacidad.log`).
+   - **Zero Raw Retention, 10 MB Upload Cap & PII-Free Pilot Telemetry:** Public portal and REST API uploads enforce a strict **10 MB** file size cap, require explicit unchecked consent, record PII-free technical metrics (`telemetria_piloto` table: format, issuer match, arithmetic closure, and status without account IDs or file hashes), delete temporary files immediately after analysis, and support audited on-demand deletion (`X-Admin-Token` required) via `DELETE /suministros/{suministro_anon}`, purging `comparaciones_normativas`, `hallazgos_normativos`, `expedientes_auditoria`, and derived PDFs (logged to `data/processed/borrados_privacidad.log`).
 2. **Destructive Golden Set Anonymization (`scripts/anonimizar_lote.py`):**
    - Before adding real utility bills to `tests/golden_set/`, `redactar_pdf_fisico()` applies **true binary PyMuPDF redactions** (`page.add_redact_annot` + `page.apply_redactions()`), permanently destroying underlying PII text strings from the PDF stream and replacing identifiers 1-to-1 with synthetic values.
 
