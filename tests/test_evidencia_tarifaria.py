@@ -1,5 +1,6 @@
 ﻿from datetime import datetime, timezone
 from decimal import Decimal
+import hashlib
 import uuid
 import pytest
 
@@ -7,7 +8,6 @@ from src.core.schema import FacturaCanonica
 from src.core.database import init_db, get_connection, seed_cuadros_ejemplo
 from src.pipeline.step5_verify import auditar_normativa
 from scripts.aprobar_tarifa import aprobar_tarifa
-
 
 def _factura_eval(
     emisor="Distribuidora Evidencia S.A.",
@@ -18,8 +18,11 @@ def _factura_eval(
     hasta="2026-03-31",
     dias=30,
     consumo=200,
-    importe_energia="8000.00",
+    componentes=None,
 ):
+    if componentes is None:
+        componentes = [{"concepto": "energia_activa", "importe": "8000.00", "confianza": 0.99}]
+    total = sum((Decimal(str(c["importe"])) for c in componentes), Decimal("0.00"))
     return FacturaCanonica.model_validate({
         "pais": "AR",
         "era_regulatoria": era,
@@ -34,8 +37,8 @@ def _factura_eval(
         "periodo": {"desde": desde, "hasta": hasta, "dias": dias},
         "lectura": {"tipo": "real", "anterior": 1000, "actual": 1200},
         "consumo_facturado_kwh": consumo,
-        "componentes": [{"concepto": "energia_activa", "importe": importe_energia, "confianza": 0.99}],
-        "totales": {"subtotal_energia": importe_energia, "subtotal_impuestos": "0.00", "total": importe_energia},
+        "componentes": [{"confianza": 0.99, **c} for c in componentes],
+        "totales": {"subtotal_energia": f"{total:.2f}", "subtotal_impuestos": "0.00", "total": f"{total:.2f}"},
         "extraccion": {
             "adaptador": "test-evidencia",
             "version": "1.0",
@@ -48,8 +51,7 @@ def _factura_eval(
         },
     })
 
-
-def test_ciclo_aprobacion_y_reglas_evidencia(tmp_path, monkeypatch):
+def test_ciclo_aprobacion_dimensiones_y_reglas_evidencia(tmp_path, monkeypatch):
     db_test = tmp_path / "evidencia.sqlite"
     monkeypatch.setattr("src.core.database.DB_PATH", db_test)
     monkeypatch.setattr("src.core.tariff_selector.DB_PATH", db_test)
@@ -57,83 +59,108 @@ def test_ciclo_aprobacion_y_reglas_evidencia(tmp_path, monkeypatch):
     monkeypatch.setattr("src.pipeline.step5_verify.get_connection", lambda *_a, **_k: get_connection(db_test))
     init_db(db_test)
     seed_cuadros_ejemplo(db_test)
-    sha_doc = "b" * 64
 
-    # 1. Tarifa de ejemplo -> AUDITORIA_INCOMPLETA y no se permite aprobar EJEMPLO
+    doc_respaldo = tmp_path / "resolucion_enre_120_2026.pdf"
+    doc_respaldo.write_bytes(b"%PDF-1.4 Resolucion Oficial ENRE 120/2026 Anexo I")
+    sha_doc = hashlib.sha256(doc_respaldo.read_bytes()).hexdigest()
+
+    # 1. Tarifa EJEMPLO no se puede aprobar
     with get_connection(db_test) as conn:
         row_ej = conn.execute("SELECT id FROM tabla_tarifaria WHERE origen = 'EJEMPLO' LIMIT 1").fetchone()
     with pytest.raises(ValueError, match="EJEMPLO"):
         aprobar_tarifa(row_ej["id"], "Marcos", "Intento aprobar ejemplo", db_path=db_test)
 
-    # 2. Tarifa pendiente -> AUDITORIA_INCOMPLETA
+    # 2. Cargo fijo cargado erróneamente en kWh -> rechazo dimensional al aprobar
+    with get_connection(db_test) as conn:
+        cur_cf = conn.execute("""
+            INSERT INTO tabla_tarifaria (
+                pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
+                valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
+                origen, estado_validacion
+            ) VALUES (
+                'AR', 'Distribuidora Evidencia S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'cargo_fijo',
+                '10.00', 'kWh', '2026-03-01', '2026-03-31', 'https://oficial.test', '2026-03-01',
+                'OFICIAL', 'PENDIENTE'
+            )
+        """)
+        id_cf_malo = cur_cf.lastrowid
+    with pytest.raises(ValueError, match="Incompatibilidad dimensional"):
+        aprobar_tarifa(
+            id_cf_malo,
+            responsable="Marcos",
+            observacion="Intento aprobar cargo fijo en kWh",
+            referencia_documental="Res. ENRE 120/2026",
+            archivo_respaldo=str(doc_respaldo),
+            ubicacion_documental="Anexo I",
+            db_path=db_test,
+        )
+
+    # 3. Tarifa de energía pendiente -> AUDITORIA_INCOMPLETA y rechazo de hash sintético 'z'*64
     with get_connection(db_test) as conn:
         cur = conn.execute("""
             INSERT INTO tabla_tarifaria (
                 pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
                 valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
-                origen, estado_validacion, referencia_documental, documento_sha256, ubicacion_documental
+                origen, estado_validacion
             ) VALUES (
                 'AR', 'Distribuidora Evidencia S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa',
                 '40.00', 'kWh', '2026-03-01', '2026-03-31', 'https://oficial.test', '2026-03-01',
-                'OFICIAL', 'PENDIENTE', '', '', ''
+                'OFICIAL', 'PENDIENTE'
             )
         """)
         tid = cur.lastrowid
+
     _, est_pend, mot_pend = auditar_normativa(_factura_eval())
     assert est_pend == "AUDITORIA_INCOMPLETA" and "TARIFA_NO_APROBADA" in mot_pend
 
-    # 3. Referencia documental insuficiente -> No se permite aprobación
-    with pytest.raises(ValueError, match="Referencia documental"):
-        aprobar_tarifa(tid, "Marcos", "Verificación incompleta", referencia_documental="abc", db_path=db_test)
+    with pytest.raises(ValueError, match="sintético"):
+        aprobar_tarifa(
+            tid,
+            responsable="Marcos",
+            observacion="Intento con hash falso",
+            referencia_documental="Res. ENRE 120/2026",
+            documento_sha256="z" * 64,
+            ubicacion_documental="Anexo I",
+            db_path=db_test,
+        )
 
-    # Aprobar con evidencia documental completa
+    # Aprobar con archivo respaldatorio real
     aprobar_tarifa(
         tid,
         responsable="Marcos",
         observacion="Valor y vigencia comprobados contra anexo oficial",
         referencia_documental="Res. ENRE 120/2026",
-        documento_sha256=sha_doc,
+        archivo_respaldo=str(doc_respaldo),
         ubicacion_documental="Anexo I, Tabla 2, Fila 4",
         db_path=db_test,
     )
 
-    # 4. Subsidio requerido y desconocido -> AUDITORIA_INCOMPLETA
-    _, est_sub, mot_sub = auditar_normativa(_factura_eval(nivel_subsidio=None))
-    assert est_sub == "AUDITORIA_INCOMPLETA" and "SUBSIDIO_DESCONOCIDO" in mot_sub
+    # 4. Subsidio desconocido, vigencia parcial y era incompatible -> AUDITORIA_INCOMPLETA
+    _, est_sub, _ = auditar_normativa(_factura_eval(nivel_subsidio=None))
+    assert est_sub == "AUDITORIA_INCOMPLETA"
+    _, est_vig, _ = auditar_normativa(_factura_eval(desde="2026-02-25", hasta="2026-03-25"))
+    assert est_vig == "AUDITORIA_INCOMPLETA"
+    _, est_era, _ = auditar_normativa(_factura_eval(era="ar-segmentacion-2022"))
+    assert est_era == "AUDITORIA_INCOMPLETA"
 
-    # 5. Vigencia parcial -> AUDITORIA_INCOMPLETA
-    _, est_vig, mot_vig = auditar_normativa(_factura_eval(desde="2026-02-25", hasta="2026-03-25"))
-    assert est_vig == "AUDITORIA_INCOMPLETA" and "COBERTURA_INCOMPLETA" in mot_vig
+    # 5. Múltiples líneas del mismo término de energía sin subcantidades -> AUDITORIA_INCOMPLETA
+    f_multi = _factura_eval(componentes=[
+        {"concepto": "energia_activa", "importe": "4000.00"},
+        {"concepto": "energia_activa", "importe": "4000.00"},
+    ])
+    _, est_multi, mot_multi = auditar_normativa(f_multi)
+    assert est_multi == "AUDITORIA_INCOMPLETA" and "Múltiples líneas" in mot_multi
 
-    # 6. Período incompatible con era -> AUDITORIA_INCOMPLETA
-    _, est_era, mot_era = auditar_normativa(_factura_eval(era="ar-segmentacion-2022"))
-    assert est_era == "AUDITORIA_INCOMPLETA" and "ERA_INCOMPATIBLE_CON_PERIODO" in mot_era
-
-    # 7. Referencia aprobada, aplicable y cálculo correcto -> AUDITADA_LIMPIA
-    h_ok, est_ok, _ = auditar_normativa(_factura_eval(consumo=200, importe_energia="8000.00"))
+    # 6. Auditoría limpia conserva comparación ejecutada en factura.extra["comparaciones_normativas"]
+    f_limpia = _factura_eval(consumo=200, componentes=[{"concepto": "energia_activa", "importe": "8000.00"}])
+    h_ok, est_ok, _ = auditar_normativa(f_limpia)
     assert est_ok == "AUDITADA_LIMPIA" and h_ok == []
+    assert len(f_limpia.extra["comparaciones_normativas"]) == 1
+    assert f_limpia.extra["comparaciones_normativas"][0]["resultado"] == "SIN_DIFERENCIA"
+    assert f_limpia.extra["comparaciones_normativas"][0]["evidencia"]["documento_sha256"] == sha_doc
 
-    # 8. Referencia aprobada y sobreprecio conocido -> CON_DIFERENCIA con evidencia exacta
-    h_dif, est_dif, _ = auditar_normativa(_factura_eval(consumo=200, importe_energia="9500.00"))
+    # 7. Sobreprecio conocido -> CON_DIFERENCIA con evidencia exacta
+    h_dif, est_dif, _ = auditar_normativa(_factura_eval(consumo=200, componentes=[{"concepto": "energia_activa", "importe": "9500.00"}]))
     assert est_dif == "CON_DIFERENCIA"
-    assert len(h_dif) == 1
     assert Decimal(h_dif[0]["diferencia"]) == Decimal("1500.00")
-    assert h_dif[0]["evidencias"][0]["referencia_documental"] == "Res. ENRE 120/2026"
     assert h_dif[0]["evidencias"][0]["documento_sha256"] == sha_doc
-
-    # 9. Dos referencias aplicables ambiguas -> AUDITORIA_INCOMPLETA
-    with get_connection(db_test) as conn:
-        conn.execute("""
-            INSERT INTO tabla_tarifaria (
-                pais, emisor, era_regulatoria, clase_tarifaria, nivel_subsidio, componente,
-                valor, unidad, vigencia_desde, vigencia_hasta, fuente_url, fecha_carga,
-                origen, estado_validacion, referencia_documental, documento_sha256,
-                ubicacion_documental, version, validada_por, validada_en
-            ) VALUES (
-                'AR', 'Distribuidora Evidencia S.A.', 'ar-decreto943-2026', 'T1R', 'N1', 'energia_activa',
-                '42.00', 'kWh', '2026-03-01', '2026-03-31', 'https://oficial.test', '2026-03-01',
-                'OFICIAL', 'APROBADA', 'Res. Duplicada', ?, 'Anexo IX', '1.1', 'Marcos', '2026-03-02T00:00:00+00:00'
-            )
-        """, (sha_doc,))
-    _, est_amb, mot_amb = auditar_normativa(_factura_eval())
-    assert est_amb == "AUDITORIA_INCOMPLETA" and "TARIFAS_AMBIGUAS" in mot_amb

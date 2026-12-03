@@ -188,6 +188,13 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
     if not componentes_a_auditar:
         return hallazgos, "AUDITORIA_INCOMPLETA", "Sin componentes tarifarios contrastables."
 
+    conteo_por_concepto: Dict[str, int] = {}
+    for c in componentes_a_auditar:
+        conteo_por_concepto[c.concepto] = conteo_por_concepto.get(c.concepto, 0) + 1
+    repetidos = [k for k, v in conteo_por_concepto.items() if v > 1]
+    if repetidos:
+        return hallazgos, "AUDITORIA_INCOMPLETA", f"Múltiples líneas/escalones para {repetidos} sin subcantidades individuales."
+
     selecciones: List[Tuple[Any, Dict[str, Any]]] = []
     for comp in componentes_a_auditar:
         sel = seleccionar_tarifa_aplicable(
@@ -199,6 +206,7 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
             return hallazgos, "AUDITORIA_INCOMPLETA", f"{sel['estado']}: {sel['motivo']}"
         selecciones.append((comp, sel["tarifa"]))
 
+    comparaciones_ejecutadas: List[Dict[str, Any]] = []
     for comp, tarifa in selecciones:
         tarifa_unit = Decimal(str(tarifa["valor"]))
         consumo = Decimal(factura.consumo_facturado_kwh)
@@ -223,8 +231,11 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
         )
         evidencia_dump = evidencia_obj.model_dump(mode="json")
         resumen_ev = f"{evidencia_obj.referencia_documental} ({evidencia_obj.ubicacion_documental}) · SHA256:{evidencia_obj.documento_sha256[:12]} · Validada por {evidencia_obj.validada_por}"
+        datos_usados = {"consumo_kwh": factura.consumo_facturado_kwh, "valor_unitario": str(tarifa_unit), "unidad": tarifa["unidad"]}
 
+        resultado_comp = "SIN_DIFERENCIA"
         if diferencia > TOLERANCIA_DIFERENCIA:
+            resultado_comp = "COBRO_INDEBIDO"
             pct = float((diferencia / esperado) * Decimal("100")) if esperado > 0 else 0.0
             hallazgos.append({
                 "codigo_hallazgo": "H-004",
@@ -239,11 +250,12 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
                 "evidencia_aplicada": resumen_ev,
                 "evidencias": [evidencia_dump],
                 "formula_calculo": formula,
-                "datos_utilizados": {"consumo_kwh": factura.consumo_facturado_kwh, "valor_unitario": str(tarifa_unit), "unidad": tarifa["unidad"]},
+                "datos_utilizados": datos_usados,
                 "moneda": factura.moneda,
                 "version_regla": VERSION_REGLA_TARIFARIA,
             })
         elif diferencia < -TOLERANCIA_DIFERENCIA:
+            resultado_comp = "DIFERENCIA_A_FAVOR"
             hallazgos.append({
                 "codigo_hallazgo": "H-004",
                 "tipo_resultado": "INDICIO_PENDIENTE",
@@ -257,10 +269,25 @@ def auditar_normativa(factura: FacturaCanonica) -> Tuple[List[Dict[str, Any]], s
                 "evidencia_aplicada": resumen_ev,
                 "evidencias": [evidencia_dump],
                 "formula_calculo": formula,
-                "datos_utilizados": {"consumo_kwh": factura.consumo_facturado_kwh, "valor_unitario": str(tarifa_unit)},
+                "datos_utilizados": datos_usados,
                 "moneda": factura.moneda,
                 "version_regla": VERSION_REGLA_TARIFARIA,
             })
+
+        comparaciones_ejecutadas.append({
+            "componente": comp.concepto,
+            "tarifa_id": int(tarifa["id"]),
+            "importe_facturado": f"{comp.importe:.2f}",
+            "importe_esperado": f"{esperado:.2f}",
+            "diferencia": f"{diferencia:.2f}",
+            "formula_calculo": formula,
+            "datos_utilizados": datos_usados,
+            "evidencia": evidencia_dump,
+            "resultado": resultado_comp,
+            "version_regla": VERSION_REGLA_TARIFARIA,
+        })
+
+    factura.extra["comparaciones_normativas"] = comparaciones_ejecutadas
 
     if any(h["tipo_resultado"] == "COBRO_INDEBIDO" and h["entra_subtotal_reclamable"] for h in hallazgos):
         return hallazgos, "CON_DIFERENCIA", "Diferencia económica demostrada contra tarifa aprobada y vigente."

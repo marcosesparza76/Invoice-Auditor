@@ -72,12 +72,31 @@ def init_db(db_path: Path = DB_PATH) -> None:
                 entra_subtotal_reclamable INTEGER NOT NULL DEFAULT 0,
                 evidencia_aplicada        TEXT,
                 evidencias_json           TEXT NOT NULL DEFAULT '[]',
+                formula_calculo           TEXT,
+                datos_utilizados_json     TEXT NOT NULL DEFAULT '{}',
+                moneda                    TEXT NOT NULL DEFAULT 'ARS',
+                version_regla             TEXT NOT NULL DEFAULT '2.0',
                 componente                TEXT NOT NULL,
                 importe_facturado         TEXT NOT NULL,
                 importe_esperado          TEXT NOT NULL,
                 diferencia                TEXT NOT NULL,
                 porcentaje_desvio         REAL NOT NULL,
                 detalle_calculo           TEXT NOT NULL,
+                FOREIGN KEY(expediente_id) REFERENCES expedientes_auditoria(id)
+            );
+            CREATE TABLE IF NOT EXISTS comparaciones_normativas (
+                id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+                expediente_id         INTEGER NOT NULL,
+                componente            TEXT NOT NULL,
+                tarifa_id             INTEGER,
+                importe_facturado     TEXT NOT NULL,
+                importe_esperado      TEXT NOT NULL,
+                diferencia            TEXT NOT NULL,
+                formula_calculo       TEXT NOT NULL,
+                datos_utilizados_json TEXT NOT NULL DEFAULT '{}',
+                evidencia_json        TEXT NOT NULL DEFAULT '{}',
+                resultado             TEXT NOT NULL,
+                version_regla         TEXT NOT NULL DEFAULT '2.0',
                 FOREIGN KEY(expediente_id) REFERENCES expedientes_auditoria(id)
             );
         """)

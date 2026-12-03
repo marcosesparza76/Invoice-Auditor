@@ -219,9 +219,10 @@ def procesar_factura(
                     INSERT INTO hallazgos_normativos (
                         expediente_id, codigo_hallazgo, tipo_resultado,
                         entra_subtotal_reclamable, evidencia_aplicada, evidencias_json,
+                        formula_calculo, datos_utilizados_json, moneda, version_regla,
                         componente, importe_facturado,
                         importe_esperado, diferencia, porcentaje_desvio, detalle_calculo
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     expediente_id,
                     h.get("codigo_hallazgo", "H-004"),
@@ -229,12 +230,37 @@ def procesar_factura(
                     1 if h.get("entra_subtotal_reclamable") else 0,
                     h.get("evidencia_aplicada", ""),
                     _json.dumps(h.get("evidencias", []), ensure_ascii=False),
+                    h.get("formula_calculo"),
+                    _json.dumps(h.get("datos_utilizados", {}), ensure_ascii=False),
+                    h.get("moneda", factura.moneda),
+                    h.get("version_regla", "2.0"),
                     h["componente"],
                     h["importe_facturado"],
                     h["importe_esperado"],
                     h["diferencia"],
                     h["porcentaje_desvio"],
                     h["detalle_calculo"],
+                ))
+
+            for comp_eval in factura.extra.get("comparaciones_normativas", []):
+                conn.execute("""
+                    INSERT INTO comparaciones_normativas (
+                        expediente_id, componente, tarifa_id, importe_facturado,
+                        importe_esperado, diferencia, formula_calculo,
+                        datos_utilizados_json, evidencia_json, resultado, version_regla
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    expediente_id,
+                    comp_eval["componente"],
+                    comp_eval.get("tarifa_id"),
+                    comp_eval["importe_facturado"],
+                    comp_eval["importe_esperado"],
+                    comp_eval["diferencia"],
+                    comp_eval["formula_calculo"],
+                    _json.dumps(comp_eval.get("datos_utilizados", {}), ensure_ascii=False),
+                    _json.dumps(comp_eval.get("evidencia", {}), ensure_ascii=False),
+                    comp_eval["resultado"],
+                    comp_eval.get("version_regla", "2.0"),
                 ))
 
     return factura, hallazgos

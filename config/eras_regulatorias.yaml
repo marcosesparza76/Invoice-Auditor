@@ -1,97 +1,45 @@
-politica_retencion_historial:
-  ventana_prescripcion_meses: 60
-  ventana_prescripcion_anios: 5
-  accion_post_ventana: "archivar_historico_frio"
-  fundamento_legal:
-    AR: "Art. 2560 Código Civil y Comercial de la Nación (5 años) / Ley 24.240"
-    BR: "Art. 323 Resolução Normativa ANEEL 1.000/2021 (60 ciclos de faturamento)"
-    ES: "Art. 1964.2 Código Civil Español (5 años) / RD 1955/2000"
-
-eras:
-  - id: ar-pre-segmentacion-2021
-    pais: AR
-    nombre: "Tarifa Plena / Tarifa Social Pre-Segmentación"
-    norma_base: "Resolución ENRE / OCEBA (Vigencia previa a RASE)"
-    vigencia_desde: "2021-01-01"
-    vigencia_hasta: "2022-08-31"
-    convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "activa_para_reclamo_retroactivo"
-    permite_comparacion_con: ["ar-pre-segmentacion-2021"]
-    notas: "Régimen previo al Registro de Acceso a los Subsidios a la Energía (RASE)."
-
-  - id: ar-segmentacion-2022
-    pais: AR
-    nombre: "Segmentación Tarifaria RASE (Niveles N1, N2 y N3)"
-    norma_base: "Decreto PEN 332/2022 y Resolución SE 627/2022"
-    vigencia_desde: "2022-09-01"
+﻿eras:
+  - id: "ar-segmentacion-2022"
+    pais: "AR"
+    nombre: "Segmentación Tarifaria N1 / N2 / N3 (Decreto 332/2022)"
+    vigencia_desde: "2022-06-01"
     vigencia_hasta: "2025-12-31"
     convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "activa_para_reclamo_retroactivo"
-    permite_comparacion_con: ["ar-segmentacion-2022"]
-    notas: "Estructura tripartita N1, N2 y N3."
+    estado_ciclo_vida: "historico_cerrado"
+    nota_regulatoria: "Esquema de tres niveles vigente hasta la transición regulatoria de enero 2026."
 
-  - id: ar-decreto943-2026
-    pais: AR
-    nombre: "Nuevo Esquema de Subsidios Focalizados / Sin Subsidio"
-    norma_base: "Decreto PEN 943/2025 y Resoluciones ENRE / OCEBA 2026"
+  - id: "ar-decreto943-2026"
+    pais: "AR"
+    nombre: "Subsidios Energéticos Focalizados (Decreto 943/2025, B.O. 02/01/2026)"
     vigencia_desde: "2026-01-01"
     vigencia_hasta: null
     convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "vigente"
-    permite_comparacion_con: ["ar-decreto943-2026"]
-    notas: "Reemplaza la nomenclatura N1/N2/N3 por Subsidio Focalizado vs. Sin Subsidio."
+    estado_ciclo_vida: "pendiente_reglamentacion_jurisdiccional"
+    nota_regulatoria: "Publicado el 02/01/2026. Requiere cuadro tarifario aprobado de cada ente jurisdiccional (ENRE/OCEBA) antes de habilitar contrastes."
 
-  - id: ar-mater-renovable
-    pais: AR
-    nombre: "Mercado a Término de Energías Renovables (Grandes Usuarios / Contratos PPA)"
-    norma_base: "Ley 27.191 y Resolución MEyM 281-E/2017 (CAMMESA / MATER)"
-    vigencia_desde: "2021-01-01"
+  - id: "ar-mater-renovable"
+    pais: "AR"
+    nombre: "Mercado a Término de Energías Renovables (MATER / Resolución 281-E/2017)"
+    vigencia_desde: "2017-08-18"
     vigencia_hasta: null
     convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "vigente"
-    permite_comparacion_con: ["ar-mater-renovable"]
-    notas: "Contratos bilaterales entre generadores renovables y Grandes Usuarios en USD/MWh."
+    estado_ciclo_vida: "contractual_aislado"
+    nota_regulatoria: "Regido por contrato bilateral entre generador/comercializador y Gran Usuario; excluido de cuadros residenciales."
 
-  - id: br-ren414-2021
-    pais: BR
-    nombre: "Condições Gerais de Fornecimento (Pre-Consolidación)"
-    norma_base: "Resolução Normativa ANEEL 414/2010"
-    vigencia_desde: "2021-01-01"
-    vigencia_hasta: "2021-12-31"
-    convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "activa_para_reclamo_retroactivo"
-    permite_comparacion_con: ["br-ren414-2021"]
-    notas: "Marco regulatorio anterior a la consolidación de reglas de prestación del servicio."
-
-  - id: br-ren1000-2021
-    pais: BR
-    nombre: "Regras de Prestação do Serviço Público de Distribuição (TE + TUSD + Bandeiras)"
-    norma_base: "Resolução Normativa ANEEL 1.000/2021"
+  - id: "br-ren1000-2021"
+    pais: "BR"
+    nombre: "Regras de Prestação do Serviço Público de Distribuição (REN ANEEL 1.000/2021)"
     vigencia_desde: "2022-01-01"
     vigencia_hasta: null
     convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "vigente"
-    permite_comparacion_con: ["br-ren1000-2021"]
-    notas: "Desagrega Tarifa de Energia (TE), TUSD, Bandeiras Tarifárias y tributos ICMS/PIS/COFINS."
+    estado_ciclo_vida: "en_revision_jurisprudencial"
+    nota_regulatoria: "La ventana analítica del sistema (hasta 60 comprobantes) es operativa y no constituye techo automático de prescripción legal (sujeto a revisión del art. 323)."
 
-  - id: es-20td-2021
-    pais: ES
-    nombre: "Peaje de Acceso 2.0TD por Discriminación Horaria (P1 Punta, P2 Llano, P3 Valle)"
-    norma_base: "Circular CNMC 3/2020 y Real Decreto 148/2021"
+  - id: "es-peaje-20td-2021"
+    pais: "ES"
+    nombre: "Peajes de Acceso 2.0TD (Circular CNMC 3/2020 — sin adaptador activo)"
     vigencia_desde: "2021-06-01"
-    vigencia_hasta: "2023-12-31"
-    convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "activa_para_reclamo_retroactivo"
-    permite_comparacion_con: ["es-20td-2021", "es-pvpc-indexado-2024"]
-    notas: "Unifica antiguas tarifas 2.0A, 2.0DHA, 2.1A en peaje 2.0TD."
-
-  - id: es-pvpc-indexado-2024
-    pais: ES
-    nombre: "Peaje 2.0TD + Nueva Metodología PVPC Indexada a Futuros OMIP"
-    norma_base: "Real Decreto 446/2023 y Resoluciones CNMC Peajes/Cargos"
-    vigencia_desde: "2024-01-01"
     vigencia_hasta: null
     convencion_fechas: "inclusivo_extremos"
-    estado_ciclo_vida: "vigente"
-    permite_comparacion_con: ["es-20td-2021", "es-pvpc-indexado-2024"]
-    notas: "Mantiene estructura de peajes 2.0TD (P1/P2/P3) incorporando cesta de mercados a plazo en PVPC."
+    estado_ciclo_vida: "catalogo_sin_adaptador"
+    nota_regulatoria: "Refiere exclusivamente al peaje 2.0TD (distinto de la metodología PVPC). Sin adaptadores ni cuadros españoles verificados en esta versión."

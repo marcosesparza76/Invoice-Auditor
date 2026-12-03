@@ -63,7 +63,7 @@ def test_seguridad_veredictos_y_abstencion(tmp_path, monkeypatch):
     monkeypatch.setattr("src.pipeline.step5_verify.get_connection", lambda: get_connection(db_test))
     monkeypatch.setattr("src.api.main.get_connection", lambda: get_connection(db_test))
     init_db(db_test)
-    sha_doc = "a" * 64
+    sha_doc = "66a97260cc03f97ce60b0fc6ad714bca78489ca7bc4c28331c329d41ebad5a5d"
 
     # 1. Sin tarifas -> AUDITORIA_INCOMPLETA
     _, est1, _ = auditar_normativa(_factura_mock())

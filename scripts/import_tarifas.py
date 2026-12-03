@@ -134,6 +134,10 @@ def importar_csv_tarifas(
             fila = FilaTarifariaInput(**row)
             if fila.vigencia_hasta and fila.vigencia_hasta < fila.vigencia_desde:
                 raise ValueError("vigencia_hasta es anterior a vigencia_desde")
+            if fila.componente == "energia_activa" and fila.unidad != "kWh":
+                raise ValueError("Incompatibilidad dimensional: energia_activa solo admite unidad kWh")
+            if fila.componente == "cargo_fijo" and fila.unidad not in ("mes", "bimestre"):
+                raise ValueError("Incompatibilidad dimensional: cargo_fijo solo admite mes o bimestre")
             clave = (
                 fila.pais, fila.emisor, fila.era_regulatoria,
                 fila.clase_tarifaria, fila.nivel_subsidio,
@@ -234,22 +238,32 @@ def importar_csv_tarifas(
                     fila.requiere_nivel_subsidio,
                 ),
             )
-insertados += 1
-return {
-"ok": True,
-"estado_inicial": "PENDIENTE",
-"insertados": insertados,
-"actualizados_a_pendiente": actualizados,
-"errores": [],
-}
-if name == "main":
-parser = argparse.ArgumentParser(description="Importa cuadros tarifarios como PENDIENTE (requiere aprobación explícita posterior).")
-parser.add_argument("csv_file", help="Ruta al archivo CSV o Excel (.xlsx)")
-parser.add_argument("--no-cerrar-anterior", action="store_true")
-parser.add_argument("--dry-run", action="store_true")
-args = parser.parse_args()
-res = importar_csv_tarifas(args.csv_file, cerrar_anterior=not args.no_cerrar_anterior, dry_run=args.dry_run)
-if not res["ok"]:
-print("❌ Errores de validación:", res["errores"])
-exit(1)
-print("✅ Importación registrada en estado PENDIENTE:", res)
+            insertados += 1
+
+    return {
+        "ok": True,
+        "estado_inicial": "PENDIENTE",
+        "insertados": insertados,
+        "actualizados_a_pendiente": actualizados,
+        "errores": [],
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Importa cuadros tarifarios como PENDIENTE (requiere aprobación explícita posterior)."
+    )
+    parser.add_argument("csv_file", help="Ruta al archivo CSV o Excel (.xlsx)")
+    parser.add_argument("--no-cerrar-anterior", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    res = importar_csv_tarifas(
+        args.csv_file,
+        cerrar_anterior=not args.no_cerrar_anterior,
+        dry_run=args.dry_run,
+    )
+    if not res["ok"]:
+        print("[ERROR] Errores de validación:", res["errores"])
+        exit(1)
+    print("[OK] Importación registrada en estado PENDIENTE:", res)

@@ -72,9 +72,33 @@ Governance controls, methodological decisions, audit constraints, evidence lifec
 2. **Explicit approval via CLI:** Audited validation recording the reviewer, regulatory reference, `SHA-256` hash of the official document, and exact location:
 
 ```powershell
-python -m scripts.aprobar_tarifa --id <ID> --responsable "<Name>" --observacion "<Notes>" --referencia "<Resolution>" --documento-sha256 "<64-char-SHA256>" --ubicacion "<Annex/Table/Row>"
+python -m scripts.aprobar_tarifa --id <ID> --responsable "<Name>" --observacion "<Notes>" --referencia "<Resolution>" --archivo-respaldo "<Path/To/Official.pdf>" --ubicacion "<Annex/Table/Row>"
 ```
 
 3. **Verified execution scenarios:**
    - **Without approved evidence -> `AUDITORIA_INCOMPLETA`:** The engine abstains and omits clean-account verdicts from the pericial report.
    - **With approved evidence -> `CON_DIFERENCIA` / `AUDITADA_LIMPIA`:** Freezes an immutable snapshot (`EvidenciaTarifaria`) in SQLite, the REST API (`/expedientes/{id}`), and the pericial PDF, keeping avoidable expenses (`H-007`) and leads (`INDICIO_PENDIENTE`) outside the claimable subtotal.
+
+---
+
+## 9. 📌 Verified Scope & Policy Distinctions (Current Release)
+
+- **Validated Fixture Coverage:** Current Golden Set regression fixtures cover 8 anonymized Argentine distribution bills (`Edenor`, `EDEA`). Brazil (`REN 1.000/2021`) and Spain (`2.0TD`) are cataloged at schema level without verified production rate tables.
+- **Dimensional & Comparison Constraints:** Economic contrast (`H-004`) currently executes exclusively on single-line `energia_activa` billed in `kWh` against an approved `kWh` tariff row. Fixed charges (`cargo_fijo`) and multi-tier stepped lines trigger explicit abstention (`AUDITORIA_INCOMPLETA`) until proration rules are approved.
+- **Full Comparison Persistence:** Every executed normative check—including clean zero-difference audits (`AUDITADA_LIMPIA`)—is persisted in `comparaciones_normativas` alongside `hallazgos_normativos`.
+- **Mandatory Human Review (`requiere_revision_humana = True`):** Both incomplete audits and confirmed discrepancies (`CON_DIFERENCIA`) flag `requiere_revision_humana = True`. A calculated difference is only a technical finding prior to legal review and formal filing.
+- **Retention vs. Analytical Window vs. Prescription:** Data retention (immediate discard of raw uploads + audited erasure), analytical lookback window (up to 60 bills), and statutory prescription limits are governed as three separate policies.
+
+---
+
+## 10. 🛡️ Revision 2 Hardening Log (December 3, 2026)
+
+Following an independent technical, legal-methodological, and academic review of commit `28ca9b8`, the following boundary controls were implemented and verified in regression tests:
+
+- **CLI Importer & Bytecode Gate (`F01`):** Restored `scripts/import_tarifas.py` CLI entrypoint (`--dry-run` verified via subprocess test), added `scripts/__init__.py`, protected `APROBADA` tariff rows against accidental overwrite/closure during re-imports, and enforced `python -m compileall -q src scripts tests` in CI.
+- **Unified Outcome Classification (`F02`):** Eliminated rule-code `OR` shortcuts in `src/ui/landing_upload.py`; citizen portal, API, and PDF dossier now classify a finding as claimable **only** when `tipo_resultado == "COBRO_INDEBIDO"`, `entra_subtotal_reclamable is True`, and `diferencia > 0`.
+- **Fail-Closed API Authorization (`F03`):** Numeric dossier lookups (`GET /expedientes/{id}`), supply patrimonial summaries (`GET /suministros/{id}/resumen-patrimonial`), and privacy deletions (`DELETE /suministros/{id}`) now fail closed (`HTTP 403`) unless `X-Admin-Token` (against a non-empty `INVOICE_ADMIN_TOKEN`) or proof of possession (`X-Doc-Sha256`) is provided.
+- **Active-Revision Aggregations & Chronological Window (`F04` / `F05`):** `/metricas` and `src/ui/review_app.py` filter strictly on `vigente = 1` (preventing double-counting across positive revisions), consume aligned patrimonial keys, and retrieve the **latest** 60 bills (`ORDER BY periodo_desde DESC LIMIT 60` then `ASC`).
+- **Dimensional & Multi-Line Controls (`F06`):** Enforced strict `concept-unit` validation (`energia_activa` requires `kWh`; `cargo_fijo` requires `mes`/`bimestre` and triggers `AUDITORIA_INCOMPLETA` until proration rules are approved) and blocked multi-line/stepped energy items lacking individual sub-quantities.
+- **Cryptographic Document Verification & Clean Audit Persistence (`F07` / `F08`):** `scripts/aprobar_tarifa.py` rejects synthetic digests (`z * 64`) and computes/verifies real `SHA-256` digests from `--archivo-respaldo`. All executed comparisons—including zero-difference clean audits (`AUDITADA_LIMPIA`)—are persisted in `comparaciones_normativas`.
+- **Mandatory Human Review Flag & Regulatory Separation (`F09`):** `CON_DIFERENCIA` emits `requiere_revision_humana = True` in `AuditoriaResponse`; `config/eras_regulatorias.yaml` separates Spain `2.0TD` from `PVPC`, flags Brazil `REN 1.000/2021` Art. 323 as pending judicial confirmation, and notes jurisdictional regulation requirements for Argentina Decree 943/2025.

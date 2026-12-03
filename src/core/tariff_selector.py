@@ -155,13 +155,19 @@ def seleccionar_tarifa_aplicable(
             "motivo": f"La tarifa aprobada de '{componente}' cubre parcialmente el período.",
         }
 
-    # Paso 9: Unidad soportada
+    # Paso 9: Compatibilidad dimensional concepto-unidad y convención soportada
     unidad_norm = (elegida["unidad"] or "").strip().lower()
-    if unidad_norm not in UNIDADES_SOPORTADAS:
+    if componente == "energia_activa" and unidad_norm != "kwh":
+        return {
+            "estado": "DIMENSION_INCOMPATIBLE",
+            "tarifa": None,
+            "motivo": f"energia_activa requiere unidad kWh (recibido: {elegida['unidad']}).",
+        }
+    if componente == "cargo_fijo" or unidad_norm not in UNIDADES_SOPORTADAS:
         return {
             "estado": "UNIDAD_NO_SOPORTADA",
             "tarifa": None,
-            "motivo": f"Unidad tarifaria '{elegida['unidad']}' pendiente de convención homologada.",
+            "motivo": f"Componente '{componente}' ({elegida['unidad']}) pendiente de convención de prorrateo aprobada.",
         }
 
     return {

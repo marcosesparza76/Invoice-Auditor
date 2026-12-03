@@ -91,9 +91,15 @@ try:
     if motivo_aud:
         st.caption(motivo_aud)
 
-    cobrables = [h for h in hallazgos if h.get("entra_subtotal_reclamable") or h.get("codigo_hallazgo") in ("H-003", "H-004", "H-006", "H-008", "H-009")]
-    evitables = [h for h in hallazgos if h.get("codigo_hallazgo") in ("H-002", "H-007")]
-    indicios = [h for h in hallazgos if h.get("codigo_hallazgo") in ("H-001", "H-005", "H-010")]
+    from decimal import Decimal as _Dec
+    cobrables = [
+        h for h in hallazgos
+        if h.get("tipo_resultado") == "COBRO_INDEBIDO"
+        and bool(h.get("entra_subtotal_reclamable")) is True
+        and _Dec(str(h.get("diferencia", "0.00"))) > _Dec("0.00")
+    ]
+    evitables = [h for h in hallazgos if h.get("tipo_resultado") == "GASTO_EVITABLE"]
+    indicios = [h for h in hallazgos if h.get("tipo_resultado") == "INDICIO_PENDIENTE"]
 
     if cobrables:
         st.markdown("#### 🚨 Cobros Indebidos Demostrados (Reclamables)")

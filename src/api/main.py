@@ -16,8 +16,6 @@ from src.core.schema import FacturaCanonica
 from src.pipeline.runner import procesar_factura
 from src.reports.pdf_report import generar_informe_pericial_pdf
 
-CODIGOS_RECLAMABLES = {"H-003", "H-004", "H-006", "H-008", "H-009"}
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,10 +26,41 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Invoice Auditor API",
-    description="Motor determinístico de hallazgos de dinero perdido en facturas eléctricas (AR / BR / ES).",
-    version="0.4.0",
+    description="Motor determinístico de auditoría tarifaria y detección de desvíos en facturas eléctricas.",
+    version="0.5.0",
     lifespan=lifespan,
 )
+
+
+def _verificar_admin_fail_closed(x_admin_token: Optional[str]) -> None:
+    admin_secret = os.getenv("INVOICE_ADMIN_TOKEN", "").strip()
+    token_val = x_admin_token.strip() if isinstance(x_admin_token, str) else ''
+    if not admin_secret or not token_val or token_val != admin_secret:
+        raise HTTPException(status_code=403, detail="Autorización administrativa requerida (X-Admin-Token inválido o no configurado).")
+
+
+def _verificar_titularidad_o_admin(
+    conn,
+    suministro_anon: str,
+    x_admin_token: Optional[str],
+    x_doc_sha256: Optional[str],
+) -> None:
+    admin_secret = os.getenv("INVOICE_ADMIN_TOKEN", "").strip()
+    token_val = x_admin_token.strip() if isinstance(x_admin_token, str) else ''
+    sha_val = x_doc_sha256.lower().strip() if isinstance(x_doc_sha256, str) else ''
+    if admin_secret and token_val and token_val == admin_secret:
+        return
+    if sha_val:
+        own = conn.execute(
+            "SELECT 1 FROM expedientes_auditoria WHERE suministro_anon = ? AND sha256_archivo = ? AND vigente = 1 LIMIT 1",
+            (suministro_anon, sha_val),
+        ).fetchone()
+        if own:
+            return
+    raise HTTPException(
+        status_code=403,
+        detail="Acceso denegado: se requiere X-Admin-Token válido o X-Doc-Sha256 de un comprobante del suministro.",
+    )
 
 
 class HallazgoResponse(BaseModel):
@@ -44,6 +73,10 @@ class HallazgoResponse(BaseModel):
     diferencia: str
     porcentaje_desvio: float
     detalle_calculo: str
+    formula_calculo: Optional[str] = None
+    datos_utilizados: Dict[str, Any] = {}
+    moneda: str = "ARS"
+    version_regla: str = "2.0"
     evidencias: List[Dict[str, Any]] = []
 
 
@@ -81,7 +114,7 @@ def health_check() -> Dict[str, str]:
 
 @app.get("/metricas", response_model=MetricasOperativasResponse, tags=["Observabilidad & KPIs"])
 def obtener_metricas_operativas():
-    """Calcula KPIs reales sumando como reclamables ÚNICAMENTE cobros indebidos demostrados."""
+    """Calcula KPIs únicamente sobre revisiones vigentes (vigente = 1) y cobros indebidos demostrados."""
     with get_connection() as conn:
         exp_rows = conn.execute("""
             SELECT id, emisor, suministro_anon, cierre_aritmetico, confianza, estado, json_canonico_anon
@@ -89,8 +122,10 @@ def obtener_metricas_operativas():
         """).fetchall()
 
         hall_rows = conn.execute("""
-            SELECT expediente_id, codigo_hallazgo, tipo_resultado, entra_subtotal_reclamable, diferencia
-            FROM hallazgos_normativos
+            SELECT h.expediente_id, h.codigo_hallazgo, h.tipo_resultado, h.entra_subtotal_reclamable, h.diferencia
+            FROM hallazgos_normativos h
+            JOIN expedientes_auditoria e ON h.expediente_id = e.id
+            WHERE e.vigente = 1
         """).fetchall()
 
     total_exp = len(exp_rows)
@@ -122,7 +157,7 @@ def obtener_metricas_operativas():
     for h in hall_rows:
         cod = h["codigo_hallazgo"]
         desglose_hallazgo[cod] = desglose_hallazgo.get(cod, 0) + 1
-        if h['tipo_resultado'] == 'COBRO_INDEBIDO' and bool(h['entra_subtotal_reclamable']):
+        if h["tipo_resultado"] == "COBRO_INDEBIDO" and bool(h["entra_subtotal_reclamable"]):
             dif = Decimal(str(h["diferencia"]))
             if dif > Decimal("0.00"):
                 mon = moneda_por_exp.get(h["expediente_id"], "ARS")
@@ -144,6 +179,8 @@ def obtener_metricas_operativas():
 def _clasificar_hallazgo_api(h: Dict[str, Any]) -> HallazgoResponse:
     tipo_persistido = h.get("tipo_resultado") or "INDICIO_PENDIENTE"
     reclamable_persistido = bool(h.get("entra_subtotal_reclamable", 0))
+    evs = json.loads(h["evidencias_json"]) if isinstance(h.get("evidencias_json"), str) else (h.get("evidencias") or [])
+    datos_u = json.loads(h["datos_utilizados_json"]) if isinstance(h.get("datos_utilizados_json"), str) else (h.get("datos_utilizados") or {})
     return HallazgoResponse(
         codigo_hallazgo=h.get("codigo_hallazgo", "N/D"),
         tipo_resultado=tipo_persistido,
@@ -154,7 +191,11 @@ def _clasificar_hallazgo_api(h: Dict[str, Any]) -> HallazgoResponse:
         diferencia=h["diferencia"],
         porcentaje_desvio=h["porcentaje_desvio"],
         detalle_calculo=h["detalle_calculo"],
-        evidencias=json.loads(h["evidencias_json"]) if isinstance(h.get("evidencias_json"), str) else (h.get("evidencias") or []),
+        formula_calculo=h.get("formula_calculo"),
+        datos_utilizados=datos_u,
+        moneda=h.get("moneda") or "ARS",
+        version_regla=h.get("version_regla") or "2.0",
+        evidencias=evs,
     )
 
 
@@ -194,7 +235,7 @@ async def auditar_factura(archivo: UploadFile = File(...)):
         expediente_id=expediente_id,
         factura=factura,
         hallazgos=[_clasificar_hallazgo_api(h) for h in hallazgos],
-        requiere_revision_humana=(factura.extraccion.estado in ("EN_REVISION", "AUDITORIA_INCOMPLETA")),
+        requiere_revision_humana=(factura.extraccion.estado in ("EN_REVISION", "AUDITORIA_INCOMPLETA", "CON_DIFERENCIA")),
     )
 
 
@@ -203,12 +244,10 @@ def obtener_expediente(
     identificador: str,
     x_admin_token: Optional[str] = Header(default=None),
 ):
-    """Requiere SHA-256 del documento o token administrativo para evitar enumeración secuencial."""
-    admin_secret = os.getenv("INVOICE_ADMIN_TOKEN", "")
+    """Consulta por SHA-256 del documento o por ID numérico con X-Admin-Token obligatorio (fail-closed)."""
     with get_connection() as conn:
         if identificador.isdigit():
-            if admin_secret and x_admin_token != admin_secret:
-                raise HTTPException(status_code=403, detail="Acceso por ID numérico requiere X-Admin-Token.")
+            _verificar_admin_fail_closed(x_admin_token)
             row = conn.execute("SELECT * FROM expedientes_auditoria WHERE id = ?", (int(identificador),)).fetchone()
         else:
             row = conn.execute("SELECT * FROM expedientes_auditoria WHERE sha256_archivo = ? AND vigente = 1", (identificador.lower().strip(),)).fetchone()
@@ -222,9 +261,8 @@ def obtener_expediente(
         expediente_id=row["id"],
         factura=factura_obj,
         hallazgos=[_clasificar_hallazgo_api(dict(h)) for h in hallazgos_rows],
-        requiere_revision_humana=(row["estado"] in ("EN_REVISION", "AUDITORIA_INCOMPLETA")),
+        requiere_revision_humana=(row["estado"] in ("EN_REVISION", "AUDITORIA_INCOMPLETA", "CON_DIFERENCIA")),
     )
-
 
 @app.get("/expedientes/{identificador}/informe.pdf", tags=["Expedientes"])
 def descargar_informe_pdf(identificador: str, x_admin_token: Optional[str] = Header(default=None)):
@@ -237,12 +275,16 @@ def descargar_informe_pdf(identificador: str, x_admin_token: Optional[str] = Hea
     )
     return FileResponse(path=pdf_out, media_type="application/pdf", filename=f"Informe_Auditoria_{expediente.factura.numero_factura}.pdf")
 
-
-@app.get("/suministros/{suministro_anon}/resumen-patrimonial", tags=["Auditor?a Patrimonial"])
-def resumen_patrimonial_suministro(suministro_anon: str):
-    """Consolida cobros indebidos confirmados por separado de gastos evitables (?ltimos 60 comprobantes)."""
+@app.get("/suministros/{suministro_anon}/resumen-patrimonial", tags=["Auditoría Patrimonial"])
+def resumen_patrimonial_suministro(
+    suministro_anon: str,
+    x_admin_token: Optional[str] = Header(default=None),
+    x_doc_sha256: Optional[str] = Header(default=None),
+):
+    """Consolida cobros indebidos vigentes; exige X-Admin-Token o X-Doc-Sha256 del titular."""
     init_db()
     with get_connection() as conn:
+        _verificar_titularidad_o_admin(conn, suministro_anon, x_admin_token, x_doc_sha256)
         expedientes = conn.execute("""
             SELECT id, emisor, numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
             FROM expedientes_auditoria
@@ -294,12 +336,17 @@ def resumen_patrimonial_suministro(suministro_anon: str):
         "detalle_hallazgos": [{k: v for k, v in dict(h).items() if k != "json_canonico_anon"} for h in hallazgos],
     }
 
-
 @app.delete("/suministros/{suministro_anon}", tags=["Privacidad & GDPR/LGPD"])
-def borrar_datos_suministro(suministro_anon: str, motivo: str = Query("Solicitud del titular")):
-    """Borrado a pedido con registro auditable (Ley 25.326 / LGPD / GDPR)."""
+def borrar_datos_suministro(
+    suministro_anon: str,
+    motivo: str = Query("Solicitud del titular"),
+    x_admin_token: Optional[str] = Header(default=None),
+    x_doc_sha256: Optional[str] = Header(default=None),
+):
+    """Borrado a pedido con autorización fail-closed y registro auditable."""
     init_db()
     with get_connection() as conn:
+        _verificar_titularidad_o_admin(conn, suministro_anon, x_admin_token, x_doc_sha256)
         rows = conn.execute("SELECT id FROM expedientes_auditoria WHERE suministro_anon = ?", (suministro_anon,)).fetchall()
         if not rows:
             raise HTTPException(status_code=404, detail="No existen registros para ese suministro.")

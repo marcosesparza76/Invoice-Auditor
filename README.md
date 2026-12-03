@@ -10,7 +10,7 @@
 
 **Core Thesis:** Reading the bill is only the prerequisite. The actual product is finding lost money systematically and demonstrably.
 
-**Invoice Auditor** is a deterministic, rule-driven ingestion, anonymization, arithmetic verification, and financial leakage audit engine for electricity utility bills across **Argentina, Brazil, and Spain**. It transforms unstructured PDFs and mobile captures into legally traceable audit dossiers, identifying provable overcharges (`COBRO_INDEBIDO`) and avoidable technical expenses (`GASTO_EVITABLE`) with reproducible calculations—and explicitly abstaining (`AUDITORIA_INCOMPLETA`) whenever regulatory or tariff evidence is incomplete.
+**Invoice Auditor** is a deterministic, rule-driven ingestion, anonymization, arithmetic verification, and financial leakage audit engine designed for electricity utility bills (currently validated on anonymized **Argentine** distribution fixtures, with extensible schema support for Brazil and Spain). It transforms unstructured PDFs and mobile captures into legally traceable audit dossiers, identifying provable overcharges (`COBRO_INDEBIDO`) and avoidable technical expenses (`GASTO_EVITABLE`) with reproducible calculations—and explicitly abstaining (`AUDITORIA_INCOMPLETA`) whenever regulatory or tariff evidence is incomplete.
 
 Unlike black-box LLM wrappers, fragile web scrapers, or optimistic alert lists, this engine answers one question per bill: **Can this account be proven—and if it does not reconcile, how much money is at stake and under which exact category?**
 
@@ -113,7 +113,7 @@ uvicorn src.api.main:app --reload --port 8000
 ## 7. 🔒 Privacy Architecture
 
 1. **Runtime Pseudonymization & Erasure (`src/core/privacy.py`):**
-   - **Salted Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + value)` into irreversible `SUM_...` tokens. In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
+   - **Namespaced & Idempotent Supply Tokens (`seudonimizar_id`):** Account numbers and meter IDs are hashed in memory using `SHA-256(INVOICE_PRIVACY_SALT + country + issuer + value)` into idempotent `SUM_...` tokens (preventing cross-utility collisions and double-hashing). In `production` mode, the service **fails closed** if `INVOICE_PRIVACY_SALT` is missing or left at its default value.
    - **Raw Text Scrubbing (`anonimizar_texto_crudo`):** Tax IDs (`CUIT` / `DNI` / `CPF`) and payment barcodes are masked before logging or storage.
    - **Zero Raw Retention & Audited Erasure:** Public portal uploads require explicit unchecked consent, delete temporary files immediately after analysis, and support audited on-demand deletion via `DELETE /suministros/{suministro_anon}` (logged to `data/processed/borrados_privacidad.log`).
 2. **Destructive Golden Set Anonymization (`scripts/anonimizar_lote.py`):**
@@ -139,7 +139,7 @@ python -m scripts.anonimizar_lote --input-dir data/raw --output-dir tests/golden
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
 # 3. Explicitly approve a verified tariff row with documentary hash & location
-python -m scripts.aprobar_tarifa --id 1 --responsable "Auditor" --observacion "Verified against ENRE annex" --referencia "Res. ENRE 120/2026" --documento-sha256 "<64-char-sha256>" --ubicacion "Anexo I, Fila 4"
+python -m scripts.aprobar_tarifa --id 1 --responsable "Auditor" --observacion "Verified against ENRE annex" --referencia "Res. ENRE 120/2026" --archivo-respaldo "data/raw/res_enre_120_2026.pdf" --ubicacion "Anexo I, Fila 4"
 
 # 4. Run single-bill audit from Python
 python -c "from src.pipeline.runner import procesar_factura; f, h = procesar_factura('tests/golden_set/edenor_anon_02.pdf', persistir_db=False); print(f.extraccion.estado, len(h))"
@@ -176,6 +176,8 @@ Every audit response (`AuditoriaResponse` via REST API, SQLite `expedientes_audi
 | `diferencia` | `str` | Signed discrepancy (`facturado - esperado`). Negative values (in user's favor) never enter claimable subtotals. |
 | `formula_calculo` | `str` | Reproducible arithmetic formula (e.g., `170.3730 kWh * 200 kWh = 34074.60 ARS`). |
 | `evidencias[]` | `list` | Immutable snapshot of the approved tariff (`tarifa_id`, `origen`, `referencia_documental`, `documento_sha256`, `ubicacion_documental`, `vigencia_desde`, `vigencia_hasta`, `validada_por`, `validada_en`). |
+| `datos_utilizados` / `version_regla` | `dict` / `str` | Structured inputs (`consumo_kwh`, `valor_unitario`, `unidad`), currency (`moneda`), and rule version (`2.0`) persisted across SQLite and REST API. |
+| `comparaciones_normativas` | `table` | Persists **every** executed tariff comparison in SQLite—including clean zero-difference audits (`AUDITADA_LIMPIA`)—for full reproducibility. |
 
 ## 10. ⚙️ Technical Architecture
 
@@ -206,11 +208,11 @@ Every audit response (`AuditoriaResponse` via REST API, SQLite `expedientes_audi
    ├─ Isolates wholesale MATER contracts (generadora_mater / comercializador_mater).
    ├─ validar_era_regulatoria() checks country & era date boundaries.
    ├─ _analizar_patrones_longitudinales() & _auditar_componentes_puntuales() flag H-001..H-010.
-   └─ seleccionar_tarifa_aplicable() (src/core/tariff_selector.py) enforces 9-step approval & coverage gate.
+   └─ seleccionar_tarifa_aplicable() enforces 9-step approval, coverage, and dimensional (concept-unit) gate; blocks fixed/multi-line items without proration rules.
        │
        ▼
 6. Persist & Render Dossier              (database.py, main.py, src/reports/pdf_report.py)
-   ├─ Stores revisioned expediente + evidencias_json snapshot in SQLite (vigente = 1).
+   ├─ Stores revisioned expediente, full comparaciones_normativas (including clean audits), and evidencias_json in SQLite (vigente = 1), protected by fail-closed X-Admin-Token / X-Doc-Sha256 auth.
    └─ generar_informe_pericial_pdf() builds a 6-point verifiable ReportLab PDF dossier.
 ```
 
@@ -225,7 +227,7 @@ The underlying engine (**Declarative YAML Parsers + Exact Decimal Arithmetic Clo
 ## 12. ❓ FAQ
 
 **1. Why use deterministic YAML + Regex rules instead of an LLM to extract bills?**
-LLMs hallucinate digits, silently round decimals, and cannot guarantee exact arithmetic closure. Declarative YAML rules combined with `Decimal` balance checks guarantee 100% reproducibility and legal traceability.
+LLMs hallucinate digits, silently round decimals, and cannot guarantee exact arithmetic closure. Declarative YAML rules combined with `Decimal` balance checks ensure deterministic arithmetic reproducibility within the verified scope; legal enforceability requires human review and primary documentary backing.
 
 **2. How is user privacy protected when uploading real bills?**
 Supply IDs and meter numbers are hashed in memory using a salted SHA-256 function (`SUM_...`) that fails closed in production if unconfigured. Public portal uploads require explicit unchecked consent, discard raw PDFs immediately after extraction, and support audited deletion via `DELETE /suministros/{suministro_anon}`.

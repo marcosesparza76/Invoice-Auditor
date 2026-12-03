@@ -204,8 +204,8 @@ def render_app(page_configured: bool = False) -> None:
         st.subheader("📊 Indicadores Clave de Desempeño (KPIs Operativos y Regulatorios)")
 
         with get_connection() as conn:
-            df_exp = pd.read_sql_query("SELECT * FROM expedientes_auditoria ORDER BY id DESC", conn)
-            df_hal = pd.read_sql_query("SELECT * FROM hallazgos_normativos ORDER BY id DESC", conn)
+            df_exp = pd.read_sql_query("SELECT * FROM expedientes_auditoria WHERE vigente = 1 ORDER BY id DESC", conn)
+            df_hal = pd.read_sql_query("SELECT h.* FROM hallazgos_normativos h JOIN expedientes_auditoria e ON h.expediente_id = e.id WHERE e.vigente = 1 ORDER BY h.id DESC", conn)
 
         if df_exp.empty:
             st.info("Aún no hay expedientes auditados en `data/db/auditor.sqlite`. Ejecutá `pytest` o auditá una factura.")
@@ -302,17 +302,17 @@ def render_app(page_configured: bool = False) -> None:
             if suministros_lista:
                 from src.api.main import resumen_patrimonial_suministro
                 sum_sel = st.selectbox("Seleccionar Suministro Seudonimizado (SUM_...)", suministros_lista)
-                res_pat = resumen_patrimonial_suministro(sum_sel)
+                sha_ref = df_exp[df_exp["suministro_anon"] == sum_sel]["sha256_archivo"].iloc[0]
+                res_pat = resumen_patrimonial_suministro(sum_sel, x_doc_sha256=sha_ref)
                 p1, p2, p3 = st.columns(3)
-                p1.metric("Períodos Auditados", res_pat["periodos_auditados"])
+                p1.metric("Comprobantes Auditados", res_pat["comprobantes_auditados"])
                 p2.metric("Rango Histórico", f"{res_pat['rango_fechas']['desde']} → {res_pat['rango_fechas']['hasta']}")
                 recl_txt = " | ".join(
-                    f"{m} {v:,.2f}" for m, v in res_pat["monto_reclamable_consolidado_por_moneda"].items()
+                    f"{m} {v}" for m, v in res_pat["cobros_indebidos_reclamables_por_moneda"].items()
                 ) or "$ 0.00"
                 p3.metric("Cobro Indebido Consolidado", recl_txt)
                 if res_pat["detalle_hallazgos"]:
                     st.dataframe(pd.DataFrame(res_pat["detalle_hallazgos"]), use_container_width=True)
-
 
 if __name__ == "__main__":
     render_app(page_configured=False)
