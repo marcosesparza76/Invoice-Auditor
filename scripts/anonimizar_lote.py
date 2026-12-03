@@ -41,6 +41,12 @@ def redactar_pdf_completo(input_path: Path, output_path: Path) -> None:
             page.add_redact_annot(fitz.Rect(w_pag * 0.45, h_pag * 0.08, w_pag * 0.96, h_pag * 0.165), text="[TITULAR_ANON]", fill=(0, 0, 0))
         elif "genneia" in texto_low or "30-66523411-4" in texto_low:
             page.add_redact_annot(fitz.Rect(w_pag * 0.03, h_pag * 0.17, w_pag * 0.96, h_pag * 0.228), text="[CLIENTE_ANON]", fill=(0, 0, 0))
+        elif "edea" in texto_low or "30-65511620" in texto_low or "san clemente" in texto_low or "mar del plata" in texto_low:
+            # Bloque superior EDEA (Nombre del titular, calle y localidad bajo NÚMERO)
+            page.add_redact_annot(fitz.Rect(w_pag * 0.34, h_pag * 0.032, w_pag * 0.78, h_pag * 0.095), text="[TITULAR_ANON]", fill=(0, 0, 0))
+            page.add_redact_annot(fitz.Rect(w_pag * 0.02, h_pag * 0.068, w_pag * 0.42, h_pag * 0.098), text="[DOMICILIO_ANON]", fill=(0, 0, 0))
+            # Talón inferior derecho (código de barras/identificador de pago)
+            page.add_redact_annot(fitz.Rect(w_pag * 0.62, h_pag * 0.635, w_pag * 0.96, h_pag * 0.715), text="[TALON_ANON]", fill=(0, 0, 0))
 
         # 2. Redacción dinámica por anclas estructurales (Titular y Domicilio)
         if "genneia" not in texto_low:
@@ -153,6 +159,8 @@ def normalizar_y_redactar_imagen(input_path: Path, output_path: Path) -> None:
 
         if y_bot > y_top:
             cv2.rectangle(img_hoja, (max(0, x_izq), max(0, y_top)), (min(ancho, x_der), min(alto, y_bot)), (0, 0, 0), -1)
+        # Dirección del Suministro debajo de Usuario N° / Servicio N°
+        cv2.rectangle(img_hoja, (int(ancho * 0.31), int(alto * 0.238)), (int(ancho * 0.78), int(alto * 0.292)), (0, 0, 0), -1)
 
     # 2. EPE Santa Fe (Rosario): bloque a la derecha del logotipo EPE + rengl?n debajo de "Direcci?n del Suministro"
     elif any(k in texto_sup for k in ("santa fe", "30-54578816", "epe")):
@@ -178,15 +186,21 @@ def normalizar_y_redactar_imagen(input_path: Path, output_path: Path) -> None:
             if y_dom_bot > y_dom_top:
                 cv2.rectangle(img_hoja, (max(0, x_dom_izq), max(0, y_dom_top)), (min(ancho, x_dom_der), min(alto, y_dom_bot)), (0, 0, 0), -1)
 
-    # 3. Edenor: bloque destinatario debajo de "Liquidaci?n de Servicio P?blico"
-    elif "edenor" in texto_sup or "30-65511620" in texto_sup:
-        c_techo = [c for c in cajas_sup if "liquidaci" in c["txt"] or "servicio p" in c["txt"]]
-        c_piso = [c for c in cajas_sup if "per" in c["txt"] and "consumo" in c["txt"]]
-        y_top = (max(c["y1"] for c in c_techo) + 4) if c_techo else int(alto * 0.055)
-        y_bot = (min(c["y0"] for c in c_piso) - 4) if c_piso else int(alto * 0.135)
-        x_izq = (min(c["x0"] for c in c_techo) - 4) if c_techo else int(ancho * 0.45)
-        if y_bot > y_top:
-            cv2.rectangle(img_hoja, (max(0, x_izq), max(0, y_top)), (int(ancho * 0.95), min(alto, y_bot)), (0, 0, 0), -1)
+    # 3. Enel Brasil (Ampla): bloque destinatario (Nombre, Rua, CEP, CPF, UC)
+    elif any(k in texto_sup for k in ("enel", "ampla", "33.050.071", "nota fiscal de energia")):
+        cv2.rectangle(img_hoja, (int(ancho * 0.01), int(alto * 0.125)), (int(ancho * 0.56), int(alto * 0.258)), (0, 0, 0), -1)
+
+    # 4. Edenor (PDF rasterizado o captura móvil): bloque destinatario superior + "Domicilio de Consumo" inferior derecho
+    elif "edenor" in texto_sup or "30-65511620" in texto_sup or "s.e.:" in texto_sup or "correo: urbano" in texto_sup:
+        c_correo = [c for c in cajas_sup if "urbano" in c["txt"] or "tarifa:" in c["txt"]]
+        c_techo = [c for c in cajas_sup if "liquidaci" in c["txt"] or "datos del cliente" in c["txt"]]
+        y_top = (max(c["y1"] for c in c_techo) + 2) if c_techo else int(alto * 0.06)
+        y_bot = (min(c["y0"] for c in c_correo) - 4) if c_correo else int(alto * 0.225)
+        if y_bot <= y_top:
+            y_top, y_bot = int(alto * 0.08), int(alto * 0.225)
+        cv2.rectangle(img_hoja, (int(ancho * 0.44), max(0, y_top)), (int(ancho * 0.96), min(alto, y_bot)), (0, 0, 0), -1)
+        # Domicilio de Consumo en el cuadrante inferior derecho de capturas móviles Edenor
+        cv2.rectangle(img_hoja, (int(ancho * 0.52), int(alto * 0.745)), (int(ancho * 0.96), int(alto * 0.835)), (0, 0, 0), -1)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(output_path), img_hoja)

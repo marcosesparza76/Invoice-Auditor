@@ -124,7 +124,7 @@ def test_ciclo_aprobacion_dimensiones_y_reglas_evidencia(tmp_path, monkeypatch):
             db_path=db_test,
         )
 
-    # Aprobar con archivo respaldatorio real
+    # Aprobar con fixture sintética de respaldo documental
     aprobar_tarifa(
         tid,
         responsable="Marcos",

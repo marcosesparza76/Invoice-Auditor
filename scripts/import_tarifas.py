@@ -168,19 +168,23 @@ def importar_csv_tarifas(
 
     with get_connection(db_path) as conn:
         for fila in filas_validadas:
-            existe = conn.execute(
+            filas_previas = conn.execute(
                 """
-                SELECT id FROM tabla_tarifaria
+                SELECT id, estado_validacion, version FROM tabla_tarifaria
                 WHERE pais = ? AND emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
                   AND nivel_subsidio = ? AND componente = ? AND vigencia_desde = ?
+                ORDER BY id DESC
                 """,
                 (
                     fila.pais, fila.emisor, fila.era_regulatoria, fila.clase_tarifaria,
                     fila.nivel_subsidio, fila.componente, fila.vigencia_desde.isoformat(),
                 ),
-            ).fetchone()
+            ).fetchall()
 
-            if existe:
+            pendiente_existente = next((r for r in filas_previas if r["estado_validacion"] == "PENDIENTE"), None)
+            hay_aprobada = any(r["estado_validacion"] == "APROBADA" for r in filas_previas)
+
+            if pendiente_existente and not hay_aprobada:
                 conn.execute(
                     """
                     UPDATE tabla_tarifaria
@@ -188,14 +192,14 @@ def importar_csv_tarifas(
                         origen = ?, estado_validacion = 'PENDIENTE', referencia_documental = ?,
                         documento_sha256 = ?, ubicacion_documental = ?, version = ?,
                         requiere_nivel_subsidio = ?, validada_por = NULL, validada_en = NULL
-                    WHERE id = ?
+                    WHERE id = ? AND estado_validacion = 'PENDIENTE'
                     """,
                     (
                         str(fila.valor), fila.unidad,
                         fila.vigencia_hasta.isoformat() if fila.vigencia_hasta else None,
                         fila.fuente_url, ahora_iso, fila.origen, fila.referencia_documental,
                         fila.documento_sha256, fila.ubicacion_documental, fila.version,
-                        fila.requiere_nivel_subsidio, existe["id"],
+                        fila.requiere_nivel_subsidio, pendiente_existente["id"],
                     ),
                 )
                 actualizados += 1
@@ -209,6 +213,7 @@ def importar_csv_tarifas(
                     SET vigencia_hasta = ?
                     WHERE pais = ? AND emisor = ? AND era_regulatoria = ? AND clase_tarifaria = ?
                       AND nivel_subsidio = ? AND componente = ?
+                      AND estado_validacion = 'PENDIENTE'
                       AND vigencia_hasta IS NULL AND vigencia_desde < ?
                     """,
                     (
@@ -218,6 +223,7 @@ def importar_csv_tarifas(
                     ),
                 )
 
+            version_nueva = f"{fila.version}-rev{len(filas_previas) + 1}" if hay_aprobada else fila.version
             conn.execute(
                 """
                 INSERT INTO tabla_tarifaria (
@@ -234,7 +240,7 @@ def importar_csv_tarifas(
                     fila.vigencia_desde.isoformat(),
                     fila.vigencia_hasta.isoformat() if fila.vigencia_hasta else None,
                     fila.fuente_url, ahora_iso, fila.origen, fila.referencia_documental,
-                    fila.documento_sha256, fila.ubicacion_documental, fila.version,
+                    fila.documento_sha256, fila.ubicacion_documental, version_nueva,
                     fila.requiere_nivel_subsidio,
                 ),
             )

@@ -286,11 +286,13 @@ def resumen_patrimonial_suministro(
     with get_connection() as conn:
         _verificar_titularidad_o_admin(conn, suministro_anon, x_admin_token, x_doc_sha256)
         expedientes = conn.execute("""
-            SELECT id, emisor, numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
-            FROM expedientes_auditoria
-            WHERE suministro_anon = ? AND vigente = 1
-            ORDER BY periodo_desde ASC
-            LIMIT 60
+            SELECT * FROM (
+                SELECT id, emisor, numero_factura, periodo_desde, periodo_hasta, json_canonico_anon
+                FROM expedientes_auditoria
+                WHERE suministro_anon = ? AND vigente = 1
+                ORDER BY periodo_desde DESC
+                LIMIT 60
+            ) sub ORDER BY periodo_desde ASC
         """, (suministro_anon,)).fetchall()
 
         if not expedientes:
@@ -341,24 +343,29 @@ def borrar_datos_suministro(
     suministro_anon: str,
     motivo: str = Query("Solicitud del titular"),
     x_admin_token: Optional[str] = Header(default=None),
-    x_doc_sha256: Optional[str] = Header(default=None),
 ):
-    """Borrado a pedido con autorización fail-closed y registro auditable."""
+    """Borrado integral auditado (expedientes, hallazgos, comparaciones y PDFs derivados) con X-Admin-Token obligatorio."""
+    _verificar_admin_fail_closed(x_admin_token)
     init_db()
     with get_connection() as conn:
-        _verificar_titularidad_o_admin(conn, suministro_anon, x_admin_token, x_doc_sha256)
         rows = conn.execute("SELECT id FROM expedientes_auditoria WHERE suministro_anon = ?", (suministro_anon,)).fetchall()
         if not rows:
             raise HTTPException(status_code=404, detail="No existen registros para ese suministro.")
         ids = [r["id"] for r in rows]
         ph = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM comparaciones_normativas WHERE expediente_id IN ({ph})", ids)
         conn.execute(f"DELETE FROM hallazgos_normativos WHERE expediente_id IN ({ph})", ids)
         conn.execute("DELETE FROM expedientes_auditoria WHERE suministro_anon = ?", (suministro_anon,))
         conn.commit()
 
+    for eid in ids:
+        pdf_derivado = Path(f"data/processed/informe_exp_{eid}.pdf")
+        if pdf_derivado.exists():
+            pdf_derivado.unlink()
+
     log_dir = Path("data/processed")
     log_dir.mkdir(parents=True, exist_ok=True)
     with open(log_dir / "borrados_privacidad.log", "a", encoding="utf-8") as f:
-        f.write(f"{datetime.now(timezone.utc).isoformat()} | BORRADO | {suministro_anon} | expedientes={len(ids)} | motivo={motivo}\n")
+        f.write(f"{datetime.now(timezone.utc).isoformat()} | BORRADO_COMPLETO | {suministro_anon} | expedientes={len(ids)} | motivo={motivo}\n")
 
     return {"status": "eliminado", "suministro_anon": suministro_anon, "expedientes_eliminados": len(ids)}

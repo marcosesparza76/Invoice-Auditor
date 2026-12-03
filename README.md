@@ -212,7 +212,7 @@ Every audit response (`AuditoriaResponse` via REST API, SQLite `expedientes_audi
        │
        ▼
 6. Persist & Render Dossier              (database.py, main.py, src/reports/pdf_report.py)
-   ├─ Stores revisioned expediente, full comparaciones_normativas (including clean audits), and evidencias_json in SQLite (vigente = 1), protected by fail-closed X-Admin-Token / X-Doc-Sha256 auth.
+   ├─ Stores revisioned expediente, full comparaciones_normativas (including clean audits), and evidencias_json in SQLite (vigente = 1), protected by fail-closed X-Admin-Token auth (with X-Doc-Sha256 read-only supply summary).
    └─ generar_informe_pericial_pdf() builds a 6-point verifiable ReportLab PDF dossier.
 ```
 

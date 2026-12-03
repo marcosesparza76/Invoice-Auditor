@@ -62,7 +62,7 @@ def test_trazabilidad_autorizacion_metricas_y_pdf(tmp_path, monkeypatch):
         componentes=[{"concepto": "energia_activa", "importe": "15222.35"}],
     )
 
-    # 2. Cargar y aprobar tarifa oficial de energia_activa con documento respaldatorio real
+    # 2. Cargar y aprobar tarifa oficial de energia_activa con fixture sintética de respaldo documental
     doc_oficial = tmp_path / "res_enre_501_2025.pdf"
     doc_oficial.write_bytes(b"%PDF-1.4 Cuadro Tarifario Oficial ENRE 501/2025")
     sha_doc = hashlib.sha256(doc_oficial.read_bytes()).hexdigest()

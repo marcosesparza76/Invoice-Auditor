@@ -135,6 +135,14 @@ def init_db(db_path: Path = DB_PATH) -> None:
             conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN evidencia_aplicada TEXT")
         if "evidencias_json" not in cols_h:
             conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN evidencias_json TEXT NOT NULL DEFAULT '[]'")
+        if "formula_calculo" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN formula_calculo TEXT")
+        if "datos_utilizados_json" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN datos_utilizados_json TEXT NOT NULL DEFAULT '{}'")
+        if "moneda" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN moneda TEXT NOT NULL DEFAULT 'ARS'")
+        if "version_regla" not in cols_h:
+            conn.execute("ALTER TABLE hallazgos_normativos ADD COLUMN version_regla TEXT NOT NULL DEFAULT '2.0'")
 
 
 def seed_cuadros_ejemplo(db_path: Path = DB_PATH) -> None:
