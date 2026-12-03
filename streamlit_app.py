@@ -48,6 +48,7 @@ with st.sidebar:
             st.error("Token inválido o no configurado.")
 
 if modo_auditor:
+    os.environ['INVOICE_ADMIN_TOKEN'] = admin_secret
     from src.ui.review_app import render_app
     render_app(page_configured=True)
 else:

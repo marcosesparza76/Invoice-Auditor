@@ -195,3 +195,34 @@ def test_telemetria_piloto_anonima_y_limite_10mb(tmp_path, monkeypatch):
         assert "suministro_anon" not in cols and "sha256_archivo" not in cols
         row = conn.execute("SELECT * FROM telemetria_piloto").fetchone()
         assert row["extension"] == ".pdf" and row["estado_resultado"] == "EMISOR_SIN_ADAPTADOR"
+
+    # 3. Alerta Telegram se dispara sin PII cuando estan configurados token y chat_id
+    enviados = []
+    class _FakeResp:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def _fake_urlopen(req, timeout=3.0):
+        enviados.append((req.full_url, req.data.decode("utf-8")))
+        return _FakeResp()
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456:ABC-TEST")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "987654321")
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen)
+
+    registrar_telemetria_piloto(
+        canal="portal_web",
+        jurisdiccion="Buenos Aires / CABA (AR)",
+        extension=".pdf",
+        tamano_bytes=120000,
+        emisor_detectado="Edenor S.A.",
+        adaptador_usado="ar-edenor-t1-2026",
+        confianza=0.98,
+        cierre_aritmetico=True,
+        estado_resultado="AUDITORIA_INCOMPLETA",
+        db_path=db_tel,
+    )
+    assert len(enviados) == 1
+    assert "api.telegram.org/bot123456:ABC-TEST/sendMessage" in enviados[0][0]
+    assert "Edenor S.A." in enviados[0][1] and "SUM_" not in enviados[0][1]

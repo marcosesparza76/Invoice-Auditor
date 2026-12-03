@@ -230,9 +230,9 @@ def render_app(page_configured: bool = False) -> None:
             if df_hal.empty:
                 st.success("Sin montos reclamables pendientes ($ 0.00 en todas las divisas).")
             else:
-                df_hal_mon = df_hal.merge(
-                    df_exp[["id", "moneda"]], left_on="expediente_id", right_on="id", how="left"
-                )
+                df_hal_mon = df_hal.copy()
+                if "moneda" not in df_hal_mon.columns:
+                    df_hal_mon["moneda"] = "ARS"
                 df_hal_mon["moneda"] = df_hal_mon["moneda"].fillna("ARS")
                 df_hal_mon["diferencia_num"] = pd.to_numeric(df_hal_mon["diferencia"], errors="coerce").fillna(0.0)
 

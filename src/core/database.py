@@ -199,6 +199,71 @@ def obtener_ultimo_expediente_suministro(
         return dict(row) if row else None
 
 
+
+def _obtener_secreto_runtime(clave: str) -> str:
+    import os
+    val = os.getenv(clave, "").strip()
+    if val:
+        return val
+    try:
+        import streamlit as st
+        if hasattr(st, "secrets") and clave in st.secrets:
+            return str(st.secrets[clave]).strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _enviar_alerta_telegram_piloto(
+    canal: str,
+    jurisdiccion: Optional[str],
+    extension: str,
+    tamano_kb: int,
+    emisor_detectado: str,
+    adaptador_usado: Optional[str],
+    confianza: Optional[float],
+    cierre_aritmetico: Optional[bool],
+    estado_resultado: str,
+    detalle_tecnico: Optional[str],
+) -> bool:
+    """Envia alerta instantanea sin PII a Telegram si TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID estan configurados."""
+    import json as _json
+    import urllib.request
+
+    token = _obtener_secreto_runtime("TELEGRAM_BOT_TOKEN")
+    chat_id = _obtener_secreto_runtime("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return False
+
+    cierre_txt = "OK" if cierre_aritmetico else ("FALLO" if cierre_aritmetico is False else "N/D")
+    conf_txt = f"{confianza * 100:.1f}%" if isinstance(confianza, (int, float)) else "N/D"
+    msg = (
+        "⚡ *Nuevo envío · Piloto Invoice Auditor*\n"
+        f"• *Canal:* `{canal}` | *Archivo:* `{extension}` ({tamano_kb} KB)\n"
+        f"• *Jurisdicción:* {jurisdiccion or 'N/D'}\n"
+        f"• *Emisor:* {emisor_detectado} (`{adaptador_usado or 'sin-adaptador'}`)\n"
+        f"• *Cierre:* `{cierre_txt}` | *Confianza:* `{conf_txt}`\n"
+        f"• *Estado:* `{estado_resultado}`"
+    )
+    if detalle_tecnico:
+        msg += f"\n• *Detalle:* {detalle_tecnico[:160]}"
+
+    url = "https://" + f"api.telegram.org/bot{token}/sendMessage"
+    payload = _json.dumps({
+        "chat_id": chat_id,
+        "text": msg,
+        "parse_mode": "Markdown",
+        "disable_web_page_preview": True,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            return 200 <= resp.status < 300
+    except Exception:
+        return False
+
+
 def registrar_telemetria_piloto(
     canal: str,
     extension: str,
@@ -239,3 +304,16 @@ def registrar_telemetria_piloto(
             ),
         )
         conn.commit()
+
+    _enviar_alerta_telegram_piloto(
+        canal=canal,
+        jurisdiccion=jurisdiccion,
+        extension=extension.lower(),
+        tamano_kb=max(1, round(tamano_bytes / 1024)),
+        emisor_detectado=emisor_detectado or "NO_RECONOCIDO",
+        adaptador_usado=adaptador_usado,
+        confianza=confianza,
+        cierre_aritmetico=cierre_aritmetico,
+        estado_resultado=estado_resultado,
+        detalle_tecnico=detalle_tecnico,
+    )
