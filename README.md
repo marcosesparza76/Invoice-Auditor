@@ -34,7 +34,9 @@ Unlike black-box LLM wrappers, fragile web scrapers, or optimistic alert lists, 
 
 ```text
 invoice-auditor/
-├── .github/workflows/ci_validate.yml   # Linux CI regression gate (YAML, Golden Set, H-001..H-010)
+├── .github/workflows/
+│   ├── ci_validate.yml                 # Linux CI regression gate (YAML, Golden Set, H-001..H-010)
+│   └── vigilancia_tarifaria.yml        # Scheduled ENRE/OCEBA/EPE tariff watcher & Telegram alert
 ├── .streamlit/config.toml              # Executive dark boardroom theme configuration
 ├── adapters/
 │   ├── ar/                             # Argentine utility adapters (Edenor, EDEA, Edesur, Edelap, CALP, EPE, Genneia MATER)
@@ -44,7 +46,9 @@ invoice-auditor/
 │   ├── catalogo_hallazgos.yaml         # Standardized H-001 to H-010 finding taxonomy & evidence rules
 │   ├── conceptos_canonicos.yaml        # Canonical billing line-item dictionary
 │   └── eras_regulatorias.yaml          # Regulatory regime boundaries (Decree 332/22, 943/25, MATER, REN 1.000)
-├── data/templates/                     # CSV templates for official gazetted tariff schedules
+├── data/
+│   ├── tarifas_oficiales/              # Downloaded official tariff PDFs/CSVs & SHA-256 evidence
+│   └── templates/                      # CSV templates for official gazetted tariff schedules
 ├── docs/
 │   └── GOVERNANCE_AND_METHODOLOGY.md   # ITIL 4 controls, audit limits, post-mortem & legal disclaimer
 ├── scripts/
@@ -52,7 +56,8 @@ invoice-auditor/
 │   ├── aprobar_resolucion_lote.py      # CLI batch resolution approval against official PDF SHA-256
 ├── aprobar_tarifa.py               # CLI explicit tariff approval with SHA-256 & annex reference
 │   ├── generar_golden_json.py          # Ground Truth JSON fixture generator
-│   └── import_tarifas.py               # Bulk official tariff schedule loader (--dry-run supported)
+│   ├── import_tarifas.py               # Bulk official tariff schedule loader (--dry-run supported)
+└── vigilancia_tarifaria.py         # Automated ENRE/OCEBA/EPE tariff downloader & SHA-256 watcher
 ├── src/
 │   ├── api/main.py                     # FastAPI REST service (/auditar, /expedientes, /resumen-patrimonial, /metricas)
 │   ├── core/
@@ -93,7 +98,8 @@ pip install -r requirements.txt
 # 2. Run deterministic regression suite (YAML + Golden Set + Leakage Patterns)
 python -m pytest -v
 
-# 3. Dry-run & import official gazetted tariff schedules
+# 3. Watch/download official tariff updates & import gazetted schedules
+python -m scripts.vigilancia_tarifaria --solo-detectar
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv --dry-run
 python -m scripts.import_tarifas data/templates/cuadro_tarifario_template.csv
 
